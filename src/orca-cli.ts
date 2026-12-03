@@ -1,5 +1,5 @@
-// Runs Orca's own CLI for the orchestration data the host API does not expose. Only the
-// read-only commands below are ever run, with a timeout and no shell.
+// Runs Orca's own CLI for what the host API does not expose: the read-only commands below and
+// `repo add` (Add project). Always with a timeout and no shell.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -30,16 +30,32 @@ const ARGS: Record<ReadOnlyCommand, string[]> = {
 }
 
 export function runOrcaCli(cli: string, command: ReadOnlyCommand): Promise<unknown> {
+  return execJson(cli, ARGS[command])
+}
+
+/**
+ * The one command that changes Orca: `orca repo add`, registering a Git repository as a project.
+ * The path goes as its own argument (no shell); callers validate it first.
+ */
+export function addRepoWithCli(cli: string, path: string): Promise<unknown> {
+  // Its refusals carry a generic code (`runtime_error`) and a useful message, so the message wins.
+  return execJson(cli, ['repo', 'add', '--path', path, '--kind', 'git', '--json'], true)
+}
+
+function execJson(cli: string, args: string[], messageFirst = false): Promise<unknown> {
   return new Promise((resolve, reject) => {
     execFile(
       cli,
-      ARGS[command],
+      args,
       { timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, windowsHide: true },
       (error, stdout) => {
         if (error && !stdout) return reject(error)
         try {
           const parsed = JSON.parse(stdout) as { ok?: boolean; error?: { code?: string; message?: string } }
-          if (parsed.ok === false) return reject(new Error(parsed.error?.code ?? parsed.error?.message ?? 'cli_error'))
+          if (parsed.ok === false) {
+            const { code, message } = parsed.error ?? {}
+            return reject(new Error((messageFirst ? message ?? code : code ?? message) ?? 'cli_error'))
+          }
           resolve(parsed)
         } catch {
           reject(error ?? new Error('The Orca CLI did not answer with JSON.'))

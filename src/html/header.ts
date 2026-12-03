@@ -1,5 +1,6 @@
 // The panel header: totals, switches and the refresh button.
 import type { Snapshot } from '../protocol'
+import { ANY_PROJECT } from '../view/guards'
 import type { Prefs } from '../view/prefs'
 import { html, type Out } from './h'
 import { Badge, IconButton, Segmented, Switch } from './parts'
@@ -10,6 +11,8 @@ export function Header(props: {
   refreshing: boolean
   setPref<K extends keyof Prefs>(key: K, value: Prefs[K]): void
   refresh(): void
+  /** Opens the Create worktree form for any project; absent while the snapshot is not ready. */
+  create?: () => void
 }): Out {
   const { attention, working, completed } = props.totals
   const { prefs, setPref } = props
@@ -35,6 +38,13 @@ export function Header(props: {
       <${Switch} label="Attention first" checked=${prefs.attentionFirst} onChange=${(v: boolean) => setPref('attentionFirst', v)} />
       <${Switch} label="Compact" checked=${prefs.density === 'compact'} onChange=${(v: boolean) => setPref('density', v ? 'compact' : 'comfortable')} />
       <${Switch} label="Notify" checked=${prefs.notifyOnAttention} onChange=${(v: boolean) => setPref('notifyOnAttention', v)} />
+      <${IconButton}
+        icon="plus"
+        label="Create worktree in any project"
+        dataAdd=${ANY_PROJECT}
+        disabled=${!props.create}
+        onClick=${() => props.create?.()}
+      />
       <${IconButton} icon="refresh" label="Refresh: read every project, workspace and agent again" disabled=${props.refreshing} onClick=${props.refresh} />
     </div>
   </header>`

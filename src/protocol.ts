@@ -166,6 +166,32 @@ export interface CreateWorktreeInput {
   open?: boolean
 }
 
+/** Longest project path the Add project form sends. */
+export const MAX_PATH_CHARS = 1024
+
+/** What the Add project form sends: a Git repository already on this machine. */
+export interface AddProjectInput {
+  /** Absolute path of the repository folder. */
+  path: string
+}
+
+export interface AddProjectResult extends ActionResult {
+  /** The new (or already registered) project's id, once Orca lists it. */
+  projectId?: string
+}
+
+/**
+ * Why a project path cannot be sent, or null when it can: it must be absolute (`C:\...`, `\\server\...`
+ * or `/...`), at most MAX_PATH_CHARS and without control characters, so it never looks like an option.
+ */
+export function projectPathProblem(path: string): string | null {
+  if (path.length === 0) return 'Enter the folder of a Git repository.'
+  if (path.length > MAX_PATH_CHARS) return `The path must be at most ${MAX_PATH_CHARS} characters.`
+  if (/[\u0000-\u001f\u007f]/u.test(path)) return 'The path cannot contain control characters.'
+  if (!/^(?:[A-Za-z]:[\\/]|\\\\|\/)/.test(path)) return 'Use an absolute path, like C:\\code\\app or /home/me/app.'
+  return null
+}
+
 /** One side of an orchestration message: a session when Orca names one, else Orca's handle label. */
 export interface MailSide {
   sessionId: string | null
@@ -210,6 +236,8 @@ declare module 'orca' {
     'supervisor.visible': { input: { visible: boolean }; output: { ok: true } }
     /** Creates a worktree (new branch) in a Git project, optionally starting an agent there. */
     'supervisor.createWorktree': { input: CreateWorktreeInput; output: ActionResult }
+    /** Adds a Git repository on this machine to Orca as a project (`orca repo add`), then re-reads. */
+    'supervisor.addProject': { input: AddProjectInput; output: AddProjectResult }
   }
   interface PluginPanelEvents {
     /** Posted to every open panel whenever the snapshot changes. */

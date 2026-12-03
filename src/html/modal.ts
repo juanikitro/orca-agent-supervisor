@@ -1,8 +1,25 @@
 // The Create worktree modal: a dimmed backdrop and a centered dialog over the panel. It never
 // takes part in the list's layout. Escape, the backdrop, X and Cancel close it; Tab stays inside.
-import type { LaunchableAgent, ProjectView } from '../protocol'
+// The project comes preselected but can be changed, and "Add project…" registers a Git
+// repository of this machine in Orca without leaving the form.
+import { projectPathProblem, type LaunchableAgent, type ProjectView } from '../protocol'
 import { nextFocusIndex } from '../view/focus'
-import { afterCreate, agentOptions, buildCreateInput, emptyForm, hostLabel, MAX_NAME_CHARS, MAX_PROMPT_CHARS, NO_AGENT, resolveAgent, type WorktreeForm } from '../view/form'
+import {
+  ADD_PROJECT,
+  afterCreate,
+  agentOptions,
+  buildCreateInput,
+  emptyForm,
+  hostLabel,
+  MAX_NAME_CHARS,
+  MAX_PATH_CHARS,
+  MAX_PROMPT_CHARS,
+  NO_AGENT,
+  pickProject,
+  projectChoices,
+  resolveAgent,
+  type WorktreeForm
+} from '../view/form'
 import { html, useEffect, useRef, useState, type Out } from './h'
 import { messageOf } from './host'
 import { IconButton } from './parts'
@@ -15,27 +32,93 @@ function focusables(root: HTMLElement): HTMLElement[] {
   )
 }
 
-export function CreateWorktreeModal(props: { project: ProjectView; launchable: LaunchableAgent[]; onClose: () => void }): Out {
+export function CreateWorktreeModal(props: {
+  projects: ProjectView[]
+  /** The project to preselect (the one whose "+" opened the form), or null for the first one. */
+  initialProjectId: string | null
+  launchable: LaunchableAgent[]
+  onClose: () => void
+}): Out {
   const [form, setForm] = useState<WorktreeForm>(() => emptyForm(props.launchable))
+  const [projectId, setProjectId] = useState(() => pickProject(props.initialProjectId, props.projects))
+  // With no Git project to pick, the form starts on Add project.
+  const [adding, setAdding] = useState(() => projectId === '')
+  const [path, setPath] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const dialog = useRef<HTMLDivElement | null>(null)
   const nameInput = useRef<HTMLInputElement | null>(null)
+  const pathInput = useRef<HTMLInputElement | null>(null)
   const mounted = useRef(true)
   // The key handler is installed once: it reads the latest values from here.
-  const latest = useRef({ form, busy, props })
-  latest.current = { form, busy, props }
+  const latest = useRef({ form, busy, props, projectId, adding, path })
+  latest.current = { form, busy, props, projectId, adding, path }
 
   const patch = (change: Partial<WorktreeForm>) => setForm((prev) => ({ ...prev, ...change }))
   const agent = resolveAgent(form.agent, props.launchable)
+  const choices = projectChoices(props.projects)
+  const project = props.projects.find((p) => p.id === projectId && p.canCreateWorktree)
 
-  async function submit(): Promise<void> {
-    const { form: current, busy: running, props: p } = latest.current
+  const focusSoon = (target: { current: HTMLElement | null }) => setTimeout(() => target.current?.focus(), 0)
+
+  function chooseProject(value: string): void {
+    setError(null)
+    if (value === ADD_PROJECT) {
+      setAdding(true)
+      focusSoon(pathInput)
+    } else {
+      setAdding(false)
+      setProjectId(value)
+    }
+  }
+
+  function cancelAdd(): void {
+    setAdding(false)
+    setPath('')
+    setError(null)
+    focusSoon(nameInput)
+  }
+
+  async function addProject(): Promise<void> {
+    const { busy: running, path: typed } = latest.current
     if (running) return
+    const problem = projectPathProblem(typed.trim())
+    if (problem) {
+      setError(problem)
+      return
+    }
     setBusy(true)
     setError(null)
     try {
-      const input = buildCreateInput(p.project.id, { ...current, agent: resolveAgent(current.agent, p.launchable) })
+      const result = await orca.plugin.request('supervisor.addProject', { path: typed.trim() })
+      if (!mounted.current) return
+      if (!result.ok || !result.projectId) {
+        setError(result.reason ?? 'The project was not added.')
+        return
+      }
+      setProjectId(result.projectId)
+      setAdding(false)
+      setPath('')
+      focusSoon(nameInput)
+    } catch (e) {
+      if (mounted.current) setError(messageOf(e))
+    } finally {
+      if (mounted.current) setBusy(false)
+    }
+  }
+
+  async function submit(): Promise<void> {
+    const { form: current, busy: running, props: p, projectId: chosen, adding: addingNow } = latest.current
+    if (running) return
+    if (addingNow) return addProject()
+    if (!p.projects.some((x) => x.id === chosen && x.canCreateWorktree)) {
+      setError('Pick a Git project first.')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const input = buildCreateInput(chosen, { ...current, agent: resolveAgent(current.agent, p.launchable) })
       const result = await orca.plugin.request('supervisor.createWorktree', input)
       if (!mounted.current) return
       if (!result.ok) {
@@ -58,7 +141,7 @@ export function CreateWorktreeModal(props: { project: ProjectView; launchable: L
 
   useEffect(() => {
     mounted.current = true
-    nameInput.current?.focus()
+    ;(latest.current.adding ? pathInput : nameInput).current?.focus()
     const onKey = (event: KeyboardEvent) => {
       const root = dialog.current
       if (!root) return
@@ -88,7 +171,6 @@ export function CreateWorktreeModal(props: { project: ProjectView; launchable: L
     }
   }, [])
 
-  const { project } = props
   return html`<div
     class="backdrop"
     onMouseDown=${(e: MouseEvent) => {
@@ -106,10 +188,45 @@ export function CreateWorktreeModal(props: { project: ProjectView; launchable: L
           <h2 id="wt-title">Create worktree</h2>
           <${IconButton} icon="close" label="Close" onClick=${props.onClose} disabled=${busy} />
         </div>
-        <dl class="facts">
-          <div><dt>Project</dt><dd>${project.name}</dd></div>
-          <div><dt>Run on</dt><dd>${hostLabel(project.hostId)}</dd></div>
-        </dl>
+        <div class="field">
+          <label for="wt-project">Project</label>
+          <select
+            id="wt-project"
+            value=${adding ? ADD_PROJECT : projectId}
+            disabled=${busy}
+            onChange=${(e: Event) => chooseProject((e.currentTarget as HTMLSelectElement).value)}
+          >
+            ${choices.map((o) => html`<option key=${o.value} value=${o.value} selected=${!adding && o.value === projectId}>${o.label}</option>`)}
+            <option value=${ADD_PROJECT} selected=${adding}>Add project…</option>
+          </select>
+          ${!adding && project ? html`<span class="muted small">Runs on ${hostLabel(project.hostId)}</span>` : null}
+        </div>
+        ${adding
+          ? html`<div class="add-project">
+              <div class="field">
+                <label for="wt-path">Repository folder</label>
+                <input
+                  id="wt-path"
+                  ref=${pathInput}
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="C:\\code\\my-app or /home/me/my-app"
+                  maxLength=${MAX_PATH_CHARS}
+                  value=${path}
+                  disabled=${busy}
+                  onInput=${(e: Event) => setPath((e.currentTarget as HTMLInputElement).value)}
+                />
+                <span class="muted small">A Git repository on this machine. Orca adds it as a project, as its own Add project does.</span>
+              </div>
+              <div class="dialog-actions">
+                ${choices.length > 0 ? html`<button type="button" class="btn" disabled=${busy} onClick=${cancelAdd}>Back</button>` : null}
+                <button type="button" class="btn primary" disabled=${busy || path.trim() === ''} onClick=${() => void addProject()}>
+                  ${busy ? 'Adding…' : 'Add project'}
+                </button>
+              </div>
+            </div>`
+          : null}
         <div class="field">
           <label for="wt-name">Name</label>
           <input
@@ -172,7 +289,7 @@ export function CreateWorktreeModal(props: { project: ProjectView; launchable: L
         ${error ? html`<div class="callout warn" role="alert">${error}</div>` : null}
         <div class="dialog-actions">
           <button type="button" class="btn" disabled=${busy} onClick=${props.onClose}>Cancel</button>
-          <button type="submit" class="btn primary" disabled=${busy}>${busy ? 'Creating…' : 'Create'}</button>
+          <button type="submit" class="btn primary" disabled=${busy || adding || !project}>${busy && !adding ? 'Creating…' : 'Create'}</button>
         </div>
       </form>
     </div>

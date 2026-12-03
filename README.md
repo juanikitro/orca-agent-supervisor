@@ -14,7 +14,7 @@ Each project gets its own table with three columns:
 
 Agents are grouped by project, whichever workspace or worktree they run in.
 
-> Status: 0.1.2, early but used daily. Feedback and issues are welcome.
+> Status: 0.1.3, early but used daily. Feedback and issues are welcome.
 
 | Board | Queue |
 | --- | --- |
@@ -85,16 +85,24 @@ Screenshots use sample data.
   notification when an agent starts needing attention; off by default; never twice for the same wait,
   and not for agents already waiting when the plugin starts).
 - **Long waits stand out**: an agent waiting on you for 10 minutes or more shows its time in red.
-- **Create a worktree** from a Git project: the `+` in the project header opens a modal over the
-  panel (the list does not move) modeled on Orca's own Create worktree dialog: Project and Run on
-  (read-only), Name (blank: Orca picks one), Agent (Codex by default when installed, else the first
+- **Create a worktree** in any Git project: the `+` in a project header (that project preselected)
+  or the `+` in the panel header (first Git project preselected) opens a modal over the panel (the
+  list does not move) modeled on Orca's own Create worktree dialog: Project (any Git project Orca
+  lists, with or without agents; another host is named next to it, and "Runs on" shows where),
+  Name (blank: Orca picks one), Agent (Codex by default when installed, else the first
   installed agent; "No agent" is available) with an optional first Prompt, Advanced (skip the setup
   script, open when created) and Create more (keep the form open for another one). The worktree is
   created from the project's default base branch. Escape, the backdrop or Cancel close it;
   Ctrl/Cmd+Enter creates. Orca creates the branch and worktree, runs
   the project's setup as usual, and starts the agent there once setup has run. Folder projects and
-  "No project" have no `+`. Orca's issue/PR picker and the agent's model/effort choice are not
-  available to plugins.
+  "No project" have no `+` and are not offered. Orca's issue/PR picker and the agent's model/effort
+  choice are not available to plugins.
+- **Add a project** from the same form: the Project list's last option, "Add project…", asks for the
+  absolute folder of a Git repository on this machine and runs Orca's own `orca repo add --path <folder>
+  --kind git` (the host API has no way to add projects). The panel re-reads and selects the new project,
+  or the existing one when Orca already had that folder. A folder that is not a Git repository is
+  refused by Orca and its reason is shown. Limits: local folders only (no folder picker, clone from
+  URL, or remote hosts), and a project hidden in Orca must be shown again there first.
 - Collapsible projects (the chevron in each project header); collapsed projects are remembered.
 - **Shortcut** `Ctrl+Alt+A` (`Cmd+Alt+A` on macOS) toggles the right sidebar.
 - Live updates from Orca's `agent.status.changed` events, plus a re-read every 30 seconds to catch
