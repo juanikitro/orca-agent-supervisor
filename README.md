@@ -4,7 +4,7 @@ One panel that shows every coding agent in every Orca project, so you can see at
 needs you, what is running and what has finished, without hopping between workspaces and
 terminals.
 
-Each project gets its own table with three columns:
+On a wide panel, each project has three Board columns:
 
 | Column          | Orca agent states   |
 | --------------- | ------------------- |
@@ -27,7 +27,9 @@ Screenshots use sample data.
 ## Features
 
 - Global counters per state, and per-project counters.
-- One collapsible table per project, with the same three columns in every project.
+- One collapsible Board section per project. Wide panels show three columns; narrow panels show one
+  list grouped by state. **Completed** starts folded in narrow panels, with its count and any
+  reported failures visible on the disclosure.
 - Each agent shows its icon (Claude, Codex, Gemini, Cursor, Copilot, OpenCode, Amp, Droid; other
   agents get a name badge), its real session title from Orca's session history (its workspace name
   when the agent has no session), its branch or workspace, a state badge (`blocked`, `waiting`, `done`, or the turn's

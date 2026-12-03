@@ -72,9 +72,13 @@ html.light { --sup-warning: #9a6700; --sup-success: #1a7f37; }
 .project { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .project-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .project-name { font-size: 13px; font-weight: 600; }
+.board { display: flex; flex-direction: column; gap: 8px; min-width: 0; container: board / inline-size; }
 .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
 .col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .col-head { display: flex; align-items: center; gap: 4px; margin: 0; font-size: 11px; font-weight: 600; }
+.completed-toggle { width: 100%; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; text-align: left; }
+.completed-toggle > span:first-child { color: var(--orca-muted-foreground); }
+@container board (max-width: 640px) { .cols { grid-template-columns: minmax(0, 1fr); } }
 
 /* Cards */
 .card {

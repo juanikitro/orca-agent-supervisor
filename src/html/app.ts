@@ -3,6 +3,7 @@ import type { Snapshot } from '../protocol'
 import type { AgentView } from '../protocol'
 import { highlightMark, relatedKeys, type MenuItem } from '../view/extras'
 import { cardsOf, elsewhereCount, listedKeys, visibleProjects } from '../view/layout'
+import { isNarrowBoardWidth } from '../view/board'
 import { pruneCollapsed, shouldKeepModal, validAnchor } from '../view/guards'
 import { DEFAULT_PREFS, type Prefs } from '../view/prefs'
 import type { CardContext } from './card'
@@ -10,7 +11,7 @@ import { FeedView } from './feed'
 import { GraphView } from './graph'
 import { QueueView } from './queue'
 import { Header } from './header'
-import { Fragment, html, useCallback, useEffect, useMemo, useRef, useState, type Out } from './h'
+import { Fragment, html, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Out } from './h'
 import { act, currentScheme, loadPrefs, messageOf, onSnapshot, readSnapshot, refreshSnapshot, savePref, startHeartbeat } from './host'
 import { CreateWorktreeModal } from './modal'
 import { Icon } from './icons'
@@ -56,6 +57,9 @@ export function App(): Out {
   const [hoverKey, setHoverKey] = useState<string | null>(null)
   const [tip, setTip] = useState<{ key: string; rect: { x: number; y: number; w: number; h: number } } | null>(null)
   const [menu, setMenu] = useState<{ key: string; at: { x: number; y: number } } | null>(null)
+  const [boardNarrow, setBoardNarrow] = useState(false)
+  const [completedExpanded, setCompletedExpanded] = useState<Record<string, boolean>>({})
+  const [boardElement, setBoardElement] = useState<HTMLDivElement | null>(null)
   const tipTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [now, setNow] = useState(() => Date.now())
@@ -172,6 +176,15 @@ export function App(): Out {
     const pruned = pruneCollapsed(current.collapsed, snapshot.projects.map((p) => p.id))
     if (pruned !== current.collapsed) setPref('collapsed', pruned)
   }, [snapshot, prefs, setPref])
+
+  useLayoutEffect(() => {
+    if (prefs?.view !== 'board' || !boardElement) return
+    const updateWidth = (width: number) => setBoardNarrow(isNarrowBoardWidth(width))
+    updateWidth(boardElement.getBoundingClientRect().width)
+    const observer = new ResizeObserver(([entry]) => updateWidth(entry.contentRect.width))
+    observer.observe(boardElement)
+    return () => observer.disconnect()
+  }, [boardElement, prefs?.view])
 
   // Per-snapshot derivations: the 30 s tick and hover state must not recompute them.
   /** Every card with its `+N`, to resolve the hovered or menu card and its relations. */
@@ -293,17 +306,21 @@ export function App(): Out {
             <strong>${noProjects ? 'No projects in Orca' : 'No agents running'}</strong>
             <span class="muted">${noProjects ? 'Add a project to Orca to see its agents here.' : 'Agents you start in any project appear here.'}</span>
           </div>`
-        : projects.map(
+        : html`<div class="board" ref=${setBoardElement}>
+        ${projects.map(
             (project) => html`<${ProjectTable}
               key=${project.id}
               project=${project}
               collapsed=${prefs.collapsed[project.id] === true}
+              narrow=${boardNarrow}
+              completedExpanded=${completedExpanded[project.id] === true}
               modalOpen=${modalProject !== undefined}
               ctx=${ctx}
-              actions=${actions}
+              actions=${{ ...actions, toggleCompleted: (id: string) => setCompletedExpanded((current) => ({ ...current, [id]: !current[id] })) }}
               launchable=${snapshot.launchableAgents}
             />`
           )}
+        </div>`}
     </main>
     ${tip && tipped && !menu && !overlayBlocked ? html`<${Tooltip} key=${tip.key} card=${tipped.card} now=${now} anchor=${tip.rect} />` : null}
     ${menu && menued && !overlayBlocked
