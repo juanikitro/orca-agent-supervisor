@@ -14,7 +14,7 @@ On a wide panel, each project has three Board columns:
 
 Agents are grouped by project, whichever workspace or worktree they run in.
 
-> Status: 0.1.3, early but used daily. Feedback and issues are welcome.
+> Status: 0.2.0, early but used daily. Feedback and issues are welcome.
 
 | Board | Queue |
 | --- | --- |
@@ -174,6 +174,8 @@ state. The plugin never deletes worktrees, branches or files.
 
 ## Limitations
 
+- **Very narrow panels.** At 166px in the local Orca fixture, the Feed tab and Graph legend were
+  clipped. Widen the right sidebar to use these controls. These cases were not fixed in 0.2.0.
 - **Sidebar, not a tab.** Orca plugins cannot add entries to the left sidebar or open an editor tab
   from code, so the supervisor lives in the right sidebar.
 - **Close switches your view.** Orca only lets a plugin close terminals of the focused workspace,
