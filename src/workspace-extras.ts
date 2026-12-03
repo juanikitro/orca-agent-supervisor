@@ -103,6 +103,52 @@ export function parseWorktreeRefs(json: unknown): Map<string, RefView[]> {
   return out
 }
 
+/** Which worktree a worktree was created from, and by which Orca agent session when known. */
+export interface WorktreeLineage {
+  /** `workspace.list` id of the parent worktree. */
+  parentWorkspaceId: string
+  origin: string | null
+  /** Orca's own session id of the creator (not the provider session id), or null. */
+  creatorOrcaSessionId: string | null
+}
+
+const CREATOR_PREFIX = 'orca_session_id:'
+
+/**
+ * `orca worktree list --json` → lineage per child workspace id (same keys as `parseWorktreeRefs`).
+ * The parent shares the child's host part: `wt2:local:<child>` → `identity:wt2:local:<parent>`.
+ */
+export function parseWorktreeLineage(json: unknown): Map<string, WorktreeLineage> {
+  const out = new Map<string, WorktreeLineage>()
+  const worktrees = obj(obj(json).result).worktrees
+  if (!Array.isArray(worktrees)) return out
+  for (const item of worktrees) {
+    const raw = obj(item)
+    const key = str(obj(raw.identity).key)
+    const lineage = obj(raw.lineage)
+    const parent = str(lineage.parentWorktreeInstanceId)
+    if (!key || !parent) continue
+    const host = key.slice(0, key.lastIndexOf(':'))
+    const handle = str(lineage.createdByTerminalHandle)
+    out.set(`identity:${key}`, {
+      parentWorkspaceId: `identity:${host}:${parent}`,
+      origin: str(lineage.origin),
+      creatorOrcaSessionId: handle?.startsWith(CREATOR_PREFIX) ? str(handle.slice(CREATOR_PREFIX.length)) : null
+    })
+  }
+  return out
+}
+
+/**
+ * Orca session id → provider session id, through the pane keys (`structured-agent-session-<id>:<chat>`)
+ * that agent status events tied to a session.
+ */
+export function resolveOrcaSession(orcaSessionId: string, panes: ReadonlyMap<string, string>): string | null {
+  const prefix = `structured-agent-session-${orcaSessionId}:`
+  for (const [paneKey, sessionId] of panes) if (paneKey.startsWith(prefix)) return sessionId
+  return null
+}
+
 export interface MessageTarget {
   key: string
   sessionId: string | null

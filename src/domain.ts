@@ -15,6 +15,7 @@ import {
   type SubagentView
 } from './protocol'
 import type { OrchestrationView } from './orchestration'
+import type { WorktreeLineage } from './workspace-extras'
 
 /** blocked and waiting both mean the agent needs a person; done is a finished turn. */
 export const COLUMN_OF: Readonly<Record<NativeState, Column>> = {
@@ -195,16 +196,77 @@ export interface SnapshotExtras {
   lastMessages?: ReadonlyMap<string, string>
   /** Workspace id → linked PRs and issues. */
   refs?: ReadonlyMap<string, RefView[]>
+  /** Child workspace id → the worktree it was created from. */
+  lineage?: ReadonlyMap<string, WorktreeLineage>
+  /** Orca session id → provider session id, when known. */
+  resolveOrcaSession?: (orcaSessionId: string) => string | null
 }
 
-function decorate(agent: AgentView, extras: SnapshotExtras | undefined): AgentView {
+const WORKER_STATUS: Record<Column, SubagentView['status']> = {
+  attention: 'waiting',
+  working: 'running',
+  completed: 'done'
+}
+
+/**
+ * Agents in a child worktree are workers of the agent in the parent worktree that created it:
+ * the creator when it resolves to a listed session, else every listed agent of the parent.
+ * Returns the workers per coordinator row key and the session pairs to link.
+ */
+function lineageWorkers(
+  agents: readonly AgentView[],
+  extras: SnapshotExtras | undefined
+): { workers: Map<string, SubagentView[]>; links: [string, string][] } {
+  const workers = new Map<string, SubagentView[]>()
+  const links: [string, string][] = []
+  const lineage = extras?.lineage
+  if (!extras || !lineage || lineage.size === 0) return { workers, links }
+  const byWorkspace = new Map<string, AgentView[]>()
+  for (const a of agents) byWorkspace.set(a.workspaceId, [...(byWorkspace.get(a.workspaceId) ?? []), a])
+  for (const child of agents) {
+    const entry = lineage.get(child.workspaceId)
+    const parents = entry ? byWorkspace.get(entry.parentWorkspaceId) : undefined
+    if (!entry || !parents || entry.parentWorkspaceId === child.workspaceId) continue
+    const creator = entry.creatorOrcaSessionId ? extras.resolveOrcaSession?.(entry.creatorOrcaSessionId) : null
+    const exact = creator ? parents.filter((p) => p.sessionId === creator) : []
+    for (const coordinator of exact.length > 0 ? exact : parents) {
+      if (coordinator.key === child.key) continue
+      if (coordinator.sessionId && child.sessionId) links.push([coordinator.sessionId, child.sessionId])
+      const known = [
+        ...(coordinator.sessionId ? (extras.orchestration?.workersBySession.get(coordinator.sessionId) ?? []) : []),
+        ...(workers.get(coordinator.key) ?? [])
+      ]
+      const id = `l:${child.key}`
+      if (known.some((w) => w.id === id || (child.sessionId !== null && w.sessionId === child.sessionId))) continue
+      workers.set(coordinator.key, [
+        ...(workers.get(coordinator.key) ?? []),
+        {
+          id,
+          kind: 'worker',
+          label: child.title ?? child.workspaceName,
+          agent: child.agent,
+          status: child.column === 'completed' && child.outcome === 'failure' ? 'failed' : WORKER_STATUS[child.column],
+          since: child.since,
+          sessionId: child.sessionId
+        }
+      ])
+    }
+  }
+  return { workers, links }
+}
+
+function decorate(
+  agent: AgentView,
+  extras: SnapshotExtras | undefined,
+  lineage: ReadonlyMap<string, SubagentView[]>
+): AgentView {
   if (!extras) return agent
   const sid = agent.sessionId
   const workers = sid ? (extras.orchestration?.workersBySession.get(sid) ?? []) : []
   return {
     ...agent,
     title: (sid ? extras.titles.get(sid) : undefined) ?? agent.title,
-    subagents: [...workers, ...extras.claudeSubagents(agent.terminalId)],
+    subagents: [...workers, ...(lineage.get(agent.key) ?? []), ...extras.claudeSubagents(agent.terminalId)],
     messages: sid ? (extras.orchestration?.messagesBySession.get(sid) ?? []) : [],
     lastMessage: extras.lastMessages?.get(agent.key) ?? null,
     refs: extras.refs?.get(agent.workspaceId) ?? []
@@ -291,10 +353,14 @@ export function buildSnapshot(input: SnapshotInput): Snapshot {
   }
 
   const projects: ProjectView[] = []
+  const lineage = lineageWorkers(
+    [...groups.values()].flatMap((g) => g.agents.map((a) => decorate(a, input.extras, new Map()))),
+    input.extras
+  )
   const totals = emptyCounts()
   for (const [id, group] of groups) {
     if (group.hidden && group.agents.length === 0) continue
-    const agents = group.agents.map((a) => decorate(a, input.extras)).sort(compareAgents)
+    const agents = group.agents.map((a) => decorate(a, input.extras, lineage.workers)).sort(compareAgents)
     const counts = countAgents(agents)
     for (const column of COLUMNS) totals[column] += counts[column]
     projects.push({
@@ -309,7 +375,7 @@ export function buildSnapshot(input: SnapshotInput): Snapshot {
   }
   const noProject = projects.findIndex((p) => p.id === NO_PROJECT_ID)
   if (noProject >= 0) projects.push(...projects.splice(noProject, 1))
-  assignLinkGroups(projects, input.extras?.orchestration?.links ?? [])
+  assignLinkGroups(projects, [...(input.extras?.orchestration?.links ?? []), ...lineage.links])
 
   return {
     status: 'ready',

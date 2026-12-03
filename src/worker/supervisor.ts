@@ -16,7 +16,7 @@ import {
 } from '../domain'
 import { ClaudeSubagents } from '../claude-subagents'
 import type { ActionResult, AgentView, CreateWorktreeInput, LaunchableAgent, Snapshot } from '../protocol'
-import { matchLastMessages, normalizePath } from '../workspace-extras'
+import { matchLastMessages, normalizePath, resolveOrcaSession } from '../workspace-extras'
 import { Actions } from './actions'
 import { CliData, cliDeps } from './cli-data'
 import { Notifier } from './notifier'
@@ -153,7 +153,9 @@ export class Supervisor {
         orchestration: this.cliData.orchestration,
         claudeSubagents: (terminalId) => this.claude.forTerminal(terminalId, Date.now()),
         lastMessages: this.lastMessages(),
-        refs: this.cliData.refs
+        refs: this.cliData.refs,
+        lineage: this.cliData.lineage,
+        resolveOrcaSession: (id) => resolveOrcaSession(id, this.panes.entries)
       }
     })
   }

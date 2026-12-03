@@ -18,8 +18,10 @@ import {
   isWorktreeListShape,
   parseAgentList,
   parseInstalledAgents,
+  parseWorktreeLineage,
   parseWorktreeRefs,
-  type ListedAgent
+  type ListedAgent,
+  type WorktreeLineage
 } from '../workspace-extras'
 import { describe } from './util'
 
@@ -44,6 +46,8 @@ export class CliData {
   orchestration: OrchestrationView | null = null
   listedAgents: ListedAgent[] = []
   refs = new Map<string, RefView[]>()
+  /** Child workspace id → the worktree it was created from. */
+  lineage = new Map<string, WorktreeLineage>()
   /** Null until Orca's CLI named them; the caller falls back to Claude and Codex. */
   installed: LaunchableAgent[] | null = null
   /** Why part of this data is missing, from the latest read. */
@@ -98,10 +102,13 @@ export class CliData {
     } else failed.push(`last replies (${describe(agents.reason)})`)
 
     if (worktrees.status === 'fulfilled') {
-      if (isWorktreeListShape(worktrees.value)) this.refs = parseWorktreeRefs(worktrees.value)
-      else {
+      if (isWorktreeListShape(worktrees.value)) {
+        this.refs = parseWorktreeRefs(worktrees.value)
+        this.lineage = parseWorktreeLineage(worktrees.value)
+      } else {
         this.refs = new Map()
-        warnings.push(shapeWarning('worktree list', 'linked PRs and issues are hidden'))
+        this.lineage = new Map()
+        warnings.push(shapeWarning('worktree list', 'linked PRs, issues and worktree lineage are hidden'))
       }
     } else failed.push(`linked PRs and issues (${describe(worktrees.reason)})`)
 

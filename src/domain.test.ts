@@ -253,3 +253,137 @@ test('only known git projects can get a worktree, and the host comes from projec
   assert.deepEqual([by.get('pX')!.canCreateWorktree, by.get('pX')!.hostId], [false, null])
   assert.deepEqual([by.get(NO_PROJECT_ID)!.canCreateWorktree, by.get(NO_PROJECT_ID)!.hostId], [false, null])
 })
+
+// Worktree lineage: agents in a child worktree are workers of the parent worktree's coordinator.
+type LineageEntry = { parentWorkspaceId: string; origin: string | null; creatorOrcaSessionId: string | null }
+
+function lineageSnapshot(opts: {
+  parent: RawAgent[]
+  child: RawAgent[]
+  creator?: string | null
+  resolve?: (id: string) => string | null
+  listParent?: boolean
+  orchestration?: OrchestrationView | null
+  childTitle?: string | null
+  outcome?: AgentView['outcome']
+}) {
+  const parentRows = toAgentViews(ws('wp', 'p1'), opts.parent)
+  const childRows = toAgentViews(ws('wc', 'p1', { name: 'child-ws' }), opts.child).map((r) => ({
+    ...r,
+    outcome: opts.outcome ?? r.outcome
+  }))
+  const byWs = new Map<string, AgentView[]>([['wc', childRows]])
+  if (opts.listParent !== false) byWs.set('wp', parentRows)
+  const entry: LineageEntry = {
+    parentWorkspaceId: 'wp',
+    origin: 'orchestration',
+    creatorOrcaSessionId: opts.creator ?? null
+  }
+  return buildSnapshot({
+    projects: [{ id: 'p1', name: 'App', hidden: false }],
+    workspaces: [ws('wp', 'p1'), ws('wc', 'p1', { name: 'child-ws' })],
+    agentsByWorkspace: byWs,
+    warnings: [],
+    syncedAt: 1,
+    extras: {
+      titles: new Map(opts.childTitle ? [['kid', opts.childTitle]] : []),
+      orchestration: opts.orchestration ?? null,
+      claudeSubagents: () => [],
+      lineage: new Map([['wc', entry]]),
+      resolveOrcaSession: opts.resolve ?? (() => null)
+    }
+  })
+}
+const agentsOf = (snap: ReturnType<typeof buildSnapshot>) =>
+  new Map(snap.projects.flatMap((p) => p.agents).map((a) => [a.sessionId, a]))
+
+test('lineage: the creator agent of the parent worktree lists the child agent as a worker and shares its link group', () => {
+  const snap = lineageSnapshot({
+    parent: [raw({ sessionId: 'boss', stateStartedAt: 1 }), raw({ sessionId: 'other', stateStartedAt: 2 })],
+    child: [raw({ sessionId: 'kid', state: 'working', stateStartedAt: 7, agent: 'codex' })],
+    creator: 'o-boss',
+    resolve: (id) => (id === 'o-boss' ? 'boss' : null),
+    childTitle: 'Fix the bot'
+  })
+  const a = agentsOf(snap)
+  assert.deepEqual(a.get('boss')!.subagents, [
+    { id: 'l:s:kid', kind: 'worker', label: 'Fix the bot', agent: 'codex', status: 'running', since: 7, sessionId: 'kid' }
+  ])
+  assert.deepEqual(a.get('other')!.subagents, [])
+  assert.equal(a.get('boss')!.linkGroup, 1)
+  assert.equal(a.get('kid')!.linkGroup, 1)
+  assert.equal(a.get('other')!.linkGroup, null)
+})
+
+test('lineage: an unresolved creator falls back to every listed agent of the parent worktree', () => {
+  const snap = lineageSnapshot({
+    parent: [raw({ sessionId: 'p1' }), raw({ sessionId: 'p2' })],
+    child: [raw({ sessionId: 'kid' })],
+    creator: 'o-unknown'
+  })
+  const a = agentsOf(snap)
+  assert.equal(a.get('p1')!.subagents.length, 1)
+  assert.equal(a.get('p2')!.subagents.length, 1)
+  assert.equal(a.get('p1')!.linkGroup, a.get('kid')!.linkGroup)
+  assert.equal(a.get('p2')!.linkGroup, a.get('kid')!.linkGroup)
+  assert.notEqual(a.get('kid')!.linkGroup, null)
+})
+
+test('lineage: the worker status follows the child column and the label falls back to the workspace name', () => {
+  const first = (state: RawAgent['state'], outcome?: AgentView['outcome']) => {
+    const snap = lineageSnapshot({
+      parent: [raw({ sessionId: 'boss' })],
+      child: [raw({ sessionId: 'kid', state })],
+      outcome
+    })
+    return agentsOf(snap).get('boss')!.subagents[0]
+  }
+  assert.equal(first('blocked').status, 'waiting')
+  assert.equal(first('waiting').status, 'waiting')
+  assert.equal(first('working').status, 'running')
+  assert.equal(first('done').status, 'done')
+  assert.equal(first('done', 'failure').status, 'failed')
+  assert.equal(first('done').label, 'child-ws')
+})
+
+test('lineage: no duplicate when an orchestration worker already covers that session; the link stays', () => {
+  const orchestration: OrchestrationView = {
+    workersBySession: new Map([
+      ['boss', [{ id: 'w:1', kind: 'worker', label: 'W', agent: 'codex', status: 'running', since: 1, sessionId: 'kid' }]]
+    ]),
+    messagesBySession: new Map(),
+    links: [['boss', 'kid']]
+  }
+  const snap = lineageSnapshot({
+    parent: [raw({ sessionId: 'boss' })],
+    child: [raw({ sessionId: 'kid' })],
+    orchestration
+  })
+  const boss = agentsOf(snap).get('boss')!
+  assert.deepEqual(boss.subagents.map((s) => s.id), ['w:1'])
+  assert.equal(boss.linkGroup, 1)
+})
+
+test('lineage: a child without listed parent agents, or listed in its own parent workspace, adds nothing', () => {
+  const none = lineageSnapshot({ parent: [raw({ sessionId: 'boss' })], child: [raw({ sessionId: 'kid' })], listParent: false })
+  assert.deepEqual(agentsOf(none).get('kid')!.subagents, [])
+  assert.equal(agentsOf(none).get('kid')!.linkGroup, null)
+
+  const rows = toAgentViews(ws('wc', 'p1'), [raw({ sessionId: 'solo' })])
+  const self = buildSnapshot({
+    projects: [{ id: 'p1', name: 'App', hidden: false }],
+    workspaces: [ws('wc', 'p1')],
+    agentsByWorkspace: new Map([['wc', rows]]),
+    warnings: [],
+    syncedAt: 1,
+    extras: {
+      titles: new Map(),
+      orchestration: null,
+      claudeSubagents: () => [],
+      lineage: new Map([['wc', { parentWorkspaceId: 'wc', origin: null, creatorOrcaSessionId: null }]]),
+      resolveOrcaSession: () => null
+    }
+  })
+  assert.deepEqual(agentsOf(self).get('solo')!.subagents, [])
+  assert.equal(agentsOf(self).get('solo')!.linkGroup, null)
+})

@@ -6,8 +6,10 @@ import {
   matchLastMessages,
   parseAgentList,
   parseInstalledAgents,
+  parseWorktreeLineage,
   parseWorktreeRefs,
-  plainText
+  plainText,
+  resolveOrcaSession
 } from './workspace-extras'
 
 // Shapes as `orca agent list --json` and `orca worktree list --json` print them (Orca 1.4.287).
@@ -126,4 +128,45 @@ test('a huge reply is cut to a few KB before its Markdown is stripped', () => {
   // Unbounded, the whole fence would be dropped and only "start end" would remain.
   assert.notEqual(listed.lastMessage, 'start end')
   assert.ok(listed.lastMessage.length <= 240)
+})
+
+test('reads which worktree each worktree was created from (synthetic fixtures)', () => {
+  const lineage = parseWorktreeLineage({
+    ok: true,
+    result: {
+      worktrees: [
+        {
+          identity: { key: 'wt2:local:child1' },
+          lineage: {
+            parentWorktreeInstanceId: 'parent1',
+            origin: 'orchestration',
+            createdByTerminalHandle: 'orca_session_id:osess-1'
+          }
+        },
+        { identity: { key: 'wt2:local:child2' }, lineage: { parentWorktreeInstanceId: 'parent1', origin: null } },
+        { identity: { key: 'wt2:local:root' }, lineage: null },
+        { identity: { key: 'wt2:local:nopar' }, lineage: { origin: 'orchestration' } },
+        { lineage: { parentWorktreeInstanceId: 'parent1' } }
+      ]
+    }
+  })
+  assert.deepEqual([...lineage.keys()], ['identity:wt2:local:child1', 'identity:wt2:local:child2'])
+  assert.deepEqual(lineage.get('identity:wt2:local:child1'), {
+    parentWorkspaceId: 'identity:wt2:local:parent1',
+    origin: 'orchestration',
+    creatorOrcaSessionId: 'osess-1'
+  })
+  assert.equal(lineage.get('identity:wt2:local:child2')?.creatorOrcaSessionId, null)
+  assert.equal(lineage.get('identity:wt2:local:child2')?.origin, null)
+  assert.equal(parseWorktreeLineage({ result: {} }).size, 0)
+})
+
+test('resolves an Orca session id to the provider session through the pane map', () => {
+  const panes = new Map([
+    ['structured-agent-session-osess-1:chat9', 'prov-1'],
+    ['structured-agent-session-osess-10:chat1', 'prov-10']
+  ])
+  assert.equal(resolveOrcaSession('osess-1', panes), 'prov-1')
+  assert.equal(resolveOrcaSession('osess-10', panes), 'prov-10')
+  assert.equal(resolveOrcaSession('osess-2', panes), null)
 })

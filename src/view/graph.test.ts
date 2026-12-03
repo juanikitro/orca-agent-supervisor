@@ -141,3 +141,14 @@ test('agent nodes carry what the renderer needs: key, column, kind and a title-o
   assert.equal(g.nodes.find((n) => n.id === 'a:s:b')?.label, 'wt')
   assert.equal(g.nodes.find((n) => n.id === 'p:p1')?.size, 'lg')
 })
+
+test('a lineage worker (worktree child agent) is joined to its coordinator by a dashed relation edge', () => {
+  const coordinator = agent({
+    key: 's:a',
+    sessionId: 'a',
+    workspaceId: 'w1',
+    subagents: [{ id: 'l:s:b', kind: 'worker', label: 'Child', agent: 'codex', status: 'running', since: 1, sessionId: 'b' }]
+  })
+  const g = buildGraph(snap([project('p1', [coordinator, agent({ key: 's:b', sessionId: 'b', workspaceId: 'w2' })])]), opts)
+  assert.deepEqual(edgePairs(g.edges, 'relation'), ['a:s:a>a:s:b'])
+})

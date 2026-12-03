@@ -35,6 +35,9 @@ Screenshots use sample data.
 - **Last reply** of each agent, on one small truncated line (plain text, Markdown stripped).
 - **Linked PRs and issues** of the agent's worktree as small links (`#3016`, `#3015`, pull requests first); they open
   in your browser after Orca asks.
+- **Worktree lineage**: agents running in worktrees created from another worktree (Orca orchestration creating
+  child worktrees) appear under their coordinator's Subagents as workers, share its link group and are joined to it in
+  the graph.
 - **Shared worktrees**: chat agents of the same worktree in the same column share one card, since
   opening any of them opens the same place. When they sit in different columns, each card shows a
   `+N` marker; pressing it outlines the others.
