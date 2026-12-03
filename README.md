@@ -4,7 +4,7 @@ One panel that shows every coding agent in every Orca project, so you can see at
 needs you, what is running and what has finished, without hopping between workspaces and
 terminals.
 
-Each project gets its own table with three columns:
+On a wide panel, each project has three Board columns:
 
 | Column          | Orca agent states   |
 | --------------- | ------------------- |
@@ -14,7 +14,7 @@ Each project gets its own table with three columns:
 
 Agents are grouped by project, whichever workspace or worktree they run in.
 
-> Status: 0.1.3, early but used daily. Feedback and issues are welcome.
+> Status: 0.2.0, early but used daily. Feedback and issues are welcome.
 
 | Board | Queue |
 | --- | --- |
@@ -27,7 +27,9 @@ Screenshots use sample data.
 ## Features
 
 - Global counters per state, and per-project counters.
-- One collapsible table per project, with the same three columns in every project.
+- One collapsible Board section per project. Wide panels show three columns; narrow panels show one
+  list grouped by state. **Completed** starts folded in narrow panels, with its count and any
+  reported failures visible on the disclosure.
 - Each agent shows its icon (Claude, Codex, Gemini, Cursor, Copilot, OpenCode, Amp, Droid; other
   agents get a name badge), its real session title from Orca's session history (its workspace name
   when the agent has no session), its branch or workspace, a state badge (`blocked`, `waiting`, `done`, or the turn's
@@ -47,27 +49,27 @@ Screenshots use sample data.
   when, counts, linked PRs and issues.
 - **Right-click a card** (or Shift+F10 on a focused card) for a menu: Open, Close terminal (when
   allowed), Copy branch, Copy session id, Copy workspace name, Highlight related.
-- **Views** (`Board | Queue | Graph | Feed` in the header, remembered):
-- **Queue** ("needs me"): one flat list of every agent waiting on you across projects, longest wait
-  first, with its project and branch, state, how long it has waited (red from 10 minutes), its last
-  reply (three lines), unanswered orchestration questions to it and linked PRs/issues. Press a row to
-  open the agent; ↑/↓/Home/End move between rows; right-click and hover show the same menu and tooltip as on cards (the queue does not highlight related cards). With nobody
-  waiting it says so and shows the working/completed counts.
-- **Feed**: orchestration messages across sessions, newest first, deduplicated, grouped by day, with
-  from → to, type and subject; unanswered questions stand out. Filter by project, by type, or
-  questions only; press a side to open that session. It shows the whole orchestration mailbox of the last 48 hours
+- **Views** (`Board | Queue | Graph | Feed` in the header, remembered): Queue shows the attention count.
+- **Queue** ("needs me"): agents waiting across projects, longest wait first. An unanswered question
+  leads when available; otherwise the row shows the reported state. Select a row to reveal its
+  details, or choose **Open session** to navigate. ↑/↓/Home/End move between row summaries;
+  right-click opens the card menu. With nobody waiting, the Queue shows the working/completed counts.
+- **Feed**: orchestration messages across sessions, newest first, deduplicated and grouped by day.
+  The subject comes first, followed by sender, recipient, type and time. Filter by project, type,
+  all questions or unresolved questions; press a listed side to open that session. It shows the whole orchestration mailbox of the last 48 hours
   (at most 200 messages), including sessions that are no longer listed; only listed sides can be opened.
-- **Graph view** (Graph): an Obsidian-like force-directed graph of
+- **Graph view** (Graph): a force-directed graph of
   projects, worktrees, agents and linked PRs/issues. A worktree with a single agent has no node of
   its own (the agent hangs from the project); worktrees with several agents group them. Workers hang from their
-  coordinator. Dashed edges link sessions that message each other. Agents are
-  colored by state with their icon. Hover a node to highlight its neighbours and dim the rest; drag
-  nodes, zoom with the wheel, drag the background to pan, and Fit to see everything. Click an agent
+  coordinator. The legend distinguishes solid hierarchy edges from dashed communication edges.
+  Agent state is shown in text as well as color. Focus on a project to show its nodes and links.
+  Hover a node to highlight its neighbours and dim the rest; drag nodes, zoom with the wheel, drag
+  the background to pan, or use **Fit** to center the visible graph. Click an agent
   to open it (right-click for its menu), click a PR/issue to open it in the browser. The layout is
   settled before it is first shown, positions stay put across updates, and the simulation stops
   when idle.
-- **Compact** switch in the header: off gives a comfortable layout with more spacing and two-line
-  titles and replies; remembered.
+- **Settings** in the header holds the remembered **Compact**, **Notify** and **Hide empty projects**
+  switches. Turning Compact off adds spacing and allows two-line titles and replies.
 - **Click a card** to open the agent: it focuses that agent's own terminal. For agents without an
   Orca terminal (Orca's agent chats) it opens their workspace (see Limitations).
 - **Close** (Completed agents with a terminal only): focuses the terminal, asks Orca again whether
@@ -172,6 +174,8 @@ state. The plugin never deletes worktrees, branches or files.
 
 ## Limitations
 
+- **Very narrow panels.** At 166px in the local Orca fixture, the Feed tab and Graph legend were
+  clipped. Widen the right sidebar to use these controls. These cases were not fixed in 0.2.0.
 - **Sidebar, not a tab.** Orca plugins cannot add entries to the left sidebar or open an editor tab
   from code, so the supervisor lives in the right sidebar.
 - **Close switches your view.** Orca only lets a plugin close terminals of the focused workspace,

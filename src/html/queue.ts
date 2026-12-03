@@ -1,5 +1,6 @@
 // The "Needs me" queue: every agent waiting on you, longest wait first.
 import type { AgentView, Snapshot } from '../protocol'
+import { agentLabel } from '../domain'
 import { badgeOf, formatDuration } from '../view/layout'
 import { queueItems, queueSummary, type QueueItem } from '../view/queue'
 import type { CardContext } from './card'
@@ -25,6 +26,11 @@ export const QUEUE_CSS = `
 }
 .q-question { font-size: 11px; color: var(--sup-warning); overflow-wrap: anywhere; }
 .q-row .footer { justify-content: flex-start; }
+.q-row .summary { gap: 3px; }
+.q-reason { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.q-agent { padding-top: 1px; }
+.q-detail { display: flex; flex-direction: column; gap: 3px; padding: 0 3px; }
+.q-open { align-self: flex-start; margin: 0 3px; }
 .comfortable .q-row { padding: 6px; gap: 6px; }
 .comfortable .queue-list { gap: 8px; }
 `
@@ -43,6 +49,9 @@ function Refs({ item }: { item: QueueItem }): Out {
 function Row({ item, agent, ctx }: { item: QueueItem; agent: AgentView; ctx: CardContext }): Out {
   const badge = badgeOf(agent)
   const name = item.title ?? item.where
+  const detailId = `queue-detail-${encodeURIComponent(item.key)}`
+  const expanded = ctx.openSections[`queue:${item.key}:detail`] === true
+  const reason = item.questions[0]?.subject ?? (item.state === 'blocked' ? 'Blocked' : 'Waiting')
   return html`<li
     class=${`q-row${item.long ? ' long' : ''}`}
     data-card-key=${item.key}
@@ -69,21 +78,34 @@ function Row({ item, agent, ctx }: { item: QueueItem; agent: AgentView; ctx: Car
     <button
       type="button"
       class="summary q-main"
+      aria-expanded=${expanded}
+      aria-controls=${detailId}
       aria-describedby=${ctx.tipKey === item.key ? TIP_ID : undefined}
-      disabled=${ctx.busyKey === item.key}
-      aria-label=${`Open ${name}`}
-      onClick=${() => ctx.open(item.key)}
+      aria-label=${`${expanded ? 'Hide' : 'Show'} details for ${agentLabel(item.agent)} — ${reason}: ${name}`}
+      onClick=${() => ctx.toggleSection(`queue:${item.key}:detail`)}
     >
       <span class="row">
-        <${AgentMark} agent=${item.agent} scheme=${ctx.scheme} />
-        <span class="title trunc">${name}</span>
+        <span class="q-reason">${reason}</span>
         ${badge ? html`<${Badge} tone=${badge.tone}>${badge.label}<//>` : null}
         <span class=${`time${item.long ? ' danger' : ''}`}>${formatDuration(item.waitMs)}</span>
       </span>
+      <span class="row q-agent">
+        <${AgentMark} agent=${item.agent} scheme=${ctx.scheme} />
+        <span class="title trunc">${name}</span>
+      </span>
       <span class="muted trunc small">${`${item.projectName} · ${item.where}`}</span>
+    </button>
+    ${expanded ? html`<div class="q-detail" id=${detailId}>
       ${item.lastMessage ? html`<span class="q-reply">${item.lastMessage}</span>` : null}
       ${item.questions.map((q, i) => html`<span key=${i} class="q-question">${`Question from ${q.peer}: ${q.subject}`}</span>`)}
-    </button>
+    </div>` : null}
+    <button
+      type="button"
+      class="btn q-open"
+      aria-label=${`Open session for ${agentLabel(item.agent)} — ${name} in ${item.projectName} (${item.where})`}
+      disabled=${ctx.busyKey === item.key}
+      onClick=${() => ctx.open(item.key)}
+    >Open session</button>
     <${Refs} item=${item} />
   </li>`
 }

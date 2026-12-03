@@ -5,8 +5,8 @@ import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY
 import { agentLabel } from '../domain'
 import type { Snapshot } from '../protocol'
 import { buildGraph, type Graph, type GraphNode } from '../view/graph'
+import { agentStateLabel, projectGraph, projectOptions, projectPositions, validProjectFocus } from '../view/graph-focus'
 import { agentIconSrc } from '../view/icons'
-import { COLUMN_LABEL } from '../view/layout'
 import { fitTransform, toWorld, zoomAround, type Bounds, type Transform } from '../view/viewport'
 import { html, useEffect, useMemo, useRef, useState, type Out } from './h'
 import { openExternal } from './host'
@@ -42,6 +42,7 @@ const MAX_ZOOM = 4
 const DRAG_SLOP = 4
 const LABEL_CHARS = 24
 const NO_IDS: ReadonlySet<string> = new Set()
+const GRAPH_LOCAL_STYLE = `.graph-wrap .graph-controls{position:absolute;z-index:1;inset:8px 58px auto 8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;pointer-events:none}.graph-wrap .graph-controls>*{pointer-events:auto}.graph-wrap .graph-legend{display:flex;gap:10px;align-items:center;padding:4px 8px;border:1px solid var(--orca-input);border-radius:var(--orca-radius);background:var(--orca-background);color:var(--orca-foreground)}.graph-wrap .graph-legend span{display:inline-flex;align-items:center;gap:5px}.graph-wrap .graph-legend i{display:inline-block;width:18px;border-top:2px solid currentColor}.graph-wrap .graph-legend .relation-key{border-top-style:dashed}.graph-wrap .graph-focus{max-width:220px}.graph-wrap .graph-focus-status{padding:3px 7px;border:1px solid var(--orca-input);border-radius:var(--orca-radius);background:var(--orca-card);color:var(--orca-foreground);font-weight:600}.graph-wrap .g-state{font-size:9px;font-weight:600;fill:var(--orca-muted-foreground);pointer-events:none}`
 
 const refWidth = (label: string) => 12 + label.length * 5.5
 
@@ -97,12 +98,18 @@ function Shape({ node }: { node: GraphNode }): Out {
 
 export function GraphView({ snapshot, hideEmpty, ctx }: { snapshot: Snapshot; hideEmpty: boolean; ctx: GraphContext }): Out {
   const graph = useMemo<Graph>(() => buildGraph(snapshot, { hideEmpty }), [snapshot, hideEmpty])
+  const outcomes = useMemo(() => new Map(snapshot.projects.flatMap((project) => project.agents.map((agent) => [agent.key, agent.outcome] as const))), [snapshot])
+  const [focusedProject, setFocusedProject] = useState<string | null>(null)
+  const activeProject = validProjectFocus(graph, focusedProject)
+  const visibleGraph = useMemo(() => projectGraph(graph, activeProject), [graph, activeProject])
+  const projects = useMemo(() => projectOptions(graph), [graph])
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const simRef = useRef<Simulation<SimNode> | null>(null)
   const posRef = useRef(new Map<string, SimNode>())
   const shapeSig = useRef('')
   const sizeRef = useRef({ w: 0, h: 0 })
   const autoFit = useRef(true)
+  const lastFocus = useRef<string | null>(activeProject)
   const tickCount = useRef(0)
   const gesture = useRef<{ kind: 'pan' | 'node'; id: string; sx: number; sy: number; tx: number; ty: number; moved: boolean } | null>(null)
   const suppressClick = useRef(false)
@@ -113,7 +120,7 @@ export function GraphView({ snapshot, hideEmpty, ctx }: { snapshot: Snapshot; hi
   const redraw = () => setFrame((n) => n + 1)
   const fit = () => {
     const { w, h } = sizeRef.current
-    if (w > 0 && h > 0) setTransform(fitTransform(boundsOf(posRef.current.values()), { w, h }))
+    if (w > 0 && h > 0) setTransform(fitTransform(boundsOf(projectPositions(visibleGraph, posRef.current.values())), { w, h }))
   }
   const fitRef = useRef(fit)
   fitRef.current = fit
@@ -212,6 +219,17 @@ export function GraphView({ snapshot, hideEmpty, ctx }: { snapshot: Snapshot; hi
     else redraw()
   }, [graph])
 
+  useEffect(() => {
+    if (lastFocus.current === activeProject) return
+    lastFocus.current = activeProject
+    autoFit.current = true
+    fitRef.current()
+  }, [activeProject])
+
+  useEffect(() => {
+    if (focusedProject !== null && activeProject === null) setFocusedProject(null)
+  }, [focusedProject, activeProject])
+
   const adjacency = useMemo(() => {
     const map = new Map<string, Set<string>>()
     const touch = (a: string, b: string) => {
@@ -219,12 +237,12 @@ export function GraphView({ snapshot, hideEmpty, ctx }: { snapshot: Snapshot; hi
       if (set) set.add(b)
       else map.set(a, new Set([b]))
     }
-    for (const e of graph.edges) {
+    for (const e of visibleGraph.edges) {
       touch(e.source, e.target)
       touch(e.target, e.source)
     }
     return map
-  }, [graph])
+  }, [visibleGraph])
 
   const neighbors = hoverId ? (adjacency.get(hoverId) ?? NO_IDS) : NO_IDS
   const lit = (id: string) => hoverId === null || id === hoverId || neighbors.has(id)
@@ -345,14 +363,29 @@ export function GraphView({ snapshot, hideEmpty, ctx }: { snapshot: Snapshot; hi
   })
 
   const labelOf = (node: GraphNode) => ellipsize(node.label, node.kind === 'project' ? 32 : LABEL_CHARS)
+  const stateOf = (node: GraphNode) => node.kind === 'agent' && node.column
+    ? agentStateLabel(node.column, node.key ? outcomes.get(node.key) ?? null : null)
+    : null
   const ariaOf = (node: GraphNode) => {
-    if (node.kind === 'agent') return `${node.label}, ${agentLabel(node.agentKind ?? null)}, ${node.column ? COLUMN_LABEL[node.column] : ''}. Press Enter to open`
+    if (node.kind === 'agent') return `${node.label}, ${agentLabel(node.agentKind ?? null)}, ${stateOf(node) ?? ''}. Press Enter to open`
     if (node.kind === 'ref') return `Linked item ${node.label}${node.title ? `: ${node.title}` : ''}. Press Enter to open in the browser`
     return `${node.kind === 'project' ? 'Project' : 'Worktree'} ${node.label}`
   }
 
-  const empty = graph.nodes.length === 0
+  const empty = visibleGraph.nodes.length === 0
   return html`<div class="graph-wrap" ref=${wrapRef}>
+    <style>${GRAPH_LOCAL_STYLE}</style>
+    ${graph.nodes.some((node) => node.kind === 'project') ? html`<div class="graph-controls">
+      <label class="muted" for="graph-project-focus">Project</label>
+      <select id="graph-project-focus" class="graph-focus" aria-label="Focus graph on project" value=${activeProject ?? ''} onChange=${(event: Event) => setFocusedProject((event.currentTarget as HTMLSelectElement).value || null)}>
+        ${projects.map((project) => html`<option key=${project.id ?? 'all'} value=${project.id ?? ''}>${project.label}</option>`)}
+      </select>
+      <div class="graph-legend" role="note" aria-label="Graph legend">
+        <span><i aria-hidden="true"></i>Hierarchy</span>
+        <span><i class="relation-key" aria-hidden="true"></i>Communication</span>
+      </div>
+      <span class="graph-focus-status" role="status">${activeProject ? `Showing ${projects.find((project) => project.id === activeProject)?.label ?? 'selected project'}` : 'Showing all projects'}</span>
+    </div>` : null}
     ${empty
       ? html`<div class="empty">
           <strong>No agents running</strong>
@@ -377,7 +410,7 @@ export function GraphView({ snapshot, hideEmpty, ctx }: { snapshot: Snapshot; hi
     >
       <g transform=${`translate(${transform.x} ${transform.y}) scale(${transform.k})`}>
         <g class="g-edges">
-          ${graph.edges.map((edge) => {
+          ${visibleGraph.edges.map((edge) => {
             const a = posRef.current.get(edge.source)
             const b = posRef.current.get(edge.target)
             if (!a || !b || a.x === undefined || b.x === undefined || a.y === undefined || b.y === undefined) return null
@@ -393,7 +426,7 @@ export function GraphView({ snapshot, hideEmpty, ctx }: { snapshot: Snapshot; hi
           })}
         </g>
         <g class="g-nodes">
-          ${graph.nodes.map((node) => {
+          ${visibleGraph.nodes.map((node) => {
             const p = posRef.current.get(node.id)
             if (!p || p.x === undefined || p.y === undefined) return null
             const dim = !lit(node.id)
@@ -413,7 +446,7 @@ export function GraphView({ snapshot, hideEmpty, ctx }: { snapshot: Snapshot; hi
               ${node.kind === 'agent' ? html`<${Glyph} agent=${node.agentKind} scheme=${ctx.scheme} />` : null}
               ${node.kind === 'ref'
                 ? html`<text class="g-ref" text-anchor="middle" dy="0.35em">${node.label}</text><title>${node.title ?? node.label}</title>`
-                : html`<text class="g-label" text-anchor="middle" y=${r + 12}>${labelOf(node)}</text>`}
+                : html`<text class="g-label" text-anchor="middle" y=${r + 12}>${labelOf(node)}</text>${stateOf(node) ? html`<text class="g-state" text-anchor="middle" y=${r + 24}>${stateOf(node)}</text>` : null}`}
             </g>`
           })}
         </g>
