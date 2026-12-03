@@ -242,6 +242,10 @@ html.light { --sup-warning: #9a6700; --sup-success: #1a7f37; }
 .check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .more { align-self: flex-start; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.add-project {
+  display: flex; flex-direction: column; gap: 8px; padding: 8px;
+  border: 1px dashed var(--orca-border); border-radius: calc(var(--orca-radius) - 2px);
+}
 
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .backdrop { animation: none; } }

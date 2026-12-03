@@ -2,7 +2,7 @@
 // agent's last reply, the PRs and issues linked to worktrees, and which agents are installed.
 // Each source fails on its own, and valid JSON in an unexpected shape is reported apart from an
 // empty answer, so a changed CLI output never looks like "nothing to show".
-import { findOrcaCli, runOrcaCli, type ReadOnlyCommand } from '../orca-cli'
+import { addRepoWithCli, findOrcaCli, runOrcaCli, type ReadOnlyCommand } from '../orca-cli'
 import {
   buildMail,
   buildOrchestration,
@@ -34,7 +34,8 @@ import { describe } from './util'
 export const cliDeps: {
   find: () => string | null
   run: (cli: string, command: ReadOnlyCommand) => Promise<unknown>
-} = { find: () => findOrcaCli(), run: runOrcaCli }
+  addRepo: (cli: string, path: string) => Promise<unknown>
+} = { find: () => findOrcaCli(), run: runOrcaCli, addRepo: addRepoWithCli }
 
 /** Mailbox messages older than this are not shown (ms). */
 const MESSAGE_WINDOW_MS = 48 * 60 * 60_000

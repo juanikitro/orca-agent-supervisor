@@ -303,6 +303,103 @@ test('createWorktree starts the chosen agent with a trimmed prompt (the host als
   })
 })
 
+/** Runs `fn` with `orca repo add` answering through `answer`; records the paths it was given. */
+async function withRepoAdd<T>(answer: (path: string) => unknown, fn: (added: string[]) => Promise<T>): Promise<T> {
+  const saved = cliDeps.addRepo
+  const added: string[] = []
+  cliDeps.addRepo = async (_cli, path) => {
+    added.push(path)
+    return answer(path)
+  }
+  try {
+    return await fn(added)
+  } finally {
+    cliDeps.addRepo = saved
+  }
+}
+
+const NEW_REPO = { id: 'p-new', name: 'New', kind: 'git', hostId: 'local', path: 'C:/code/new' }
+
+/** A host whose `project.list` also lists NEW_REPO once `isAdded()` says so. */
+function hostWithNewRepo(isAdded: () => boolean) {
+  return orcaLike([agent({})], {
+    'project.list': () => ({
+      projects: [{ id: 'p1', name: 'App', kind: 'git', hostId: 'local', path: 'C:/app' }, ...(isAdded() ? [NEW_REPO] : [])],
+      truncated: false
+    })
+  })
+}
+
+test('addProject refuses relative, option-like or dirty paths without running repo add', async () => {
+  await withCli(synthetic, () =>
+    withRepoAdd(() => ({ ok: true }), async (added) => {
+      const worker = await mountWorker(main, { host: orcaLike([agent({})]) })
+      await refresh(worker)
+      for (const path of ['', 'code/new', '--kind folder', 'C:\\a\nb', 42]) {
+        const result = await worker.request('supervisor.addProject', { path } as never)
+        assert.equal(result.ok, false)
+        assert.ok(result.reason)
+      }
+      assert.deepEqual(added, [])
+      await worker.deactivate()
+    })
+  )
+})
+
+test('addProject runs repo add with the trimmed path, re-reads, and answers with the new Git project', async () => {
+  let isAdded = false
+  await withCli(synthetic, () =>
+    withRepoAdd(
+      () => {
+        isAdded = true
+        return { ok: true, result: { repo: { id: 'p-new' } } }
+      },
+      async (added) => {
+        const worker = await mountWorker(main, { host: hostWithNewRepo(() => isAdded) })
+        await refresh(worker)
+        const result = await worker.request('supervisor.addProject', { path: '  C:\\code\\new  ' })
+        assert.deepEqual(result, { ok: true, projectId: 'p-new' })
+        assert.deepEqual(added, ['C:\\code\\new'])
+        const snap = await worker.request('supervisor.snapshot')
+        assert.ok(snap.projects.some((p) => p.id === 'p-new' && p.canCreateWorktree))
+        await worker.deactivate()
+      }
+    )
+  )
+})
+
+test('addProject finds the project by its path when repo add names no id (already registered)', async () => {
+  await withCli(synthetic, () =>
+    withRepoAdd(
+      () => ({ ok: true, result: {} }),
+      async () => {
+        const worker = await mountWorker(main, { host: hostWithNewRepo(() => true) })
+        await refresh(worker)
+        assert.deepEqual(await worker.request('supervisor.addProject', { path: 'c:\\code\\NEW\\' }), { ok: true, projectId: 'p-new' })
+        await worker.deactivate()
+      }
+    )
+  )
+})
+
+test('addProject answers with a reason when repo add fails, and the project list is unchanged', async () => {
+  await withCli(synthetic, () =>
+    withRepoAdd(
+      () => {
+        throw new Error('not_a_git_repo')
+      },
+      async () => {
+        const worker = await mountWorker(main, { host: orcaLike([agent({})]) })
+        await refresh(worker)
+        const result = await worker.request('supervisor.addProject', { path: '/home/me/notes' })
+        assert.equal(result.ok, false)
+        assert.match(result.reason ?? '', /not_a_git_repo/)
+        await worker.deactivate()
+      }
+    )
+  )
+})
+
 test('a failed workspace.create answers with a reason instead of throwing', async () => {
   await withCli({}, async () => {
     const host = orcaLike([agent({})], {

@@ -15,7 +15,7 @@ import {
   type WorkspaceInfo
 } from '../domain'
 import { ClaudeSubagents } from '../claude-subagents'
-import type { ActionResult, AgentView, CreateWorktreeInput, LaunchableAgent, Snapshot } from '../protocol'
+import type { ActionResult, AddProjectInput, AddProjectResult, AgentView, CreateWorktreeInput, LaunchableAgent, Snapshot } from '../protocol'
 import { matchLastMessages, normalizePath, resolveOrcaSession } from '../workspace-extras'
 import { Actions } from './actions'
 import { CliData, cliDeps } from './cli-data'
@@ -113,7 +113,10 @@ export class Supervisor {
         const list = this.rawAgents.get(workspaceId) ?? []
         return list.find((agent, index) => agentKey(workspaceId, agent, index) === key) ?? null
       },
-      requestSync: () => this.requestSync()
+      requestSync: () => this.requestSync(),
+      cli: () => cli,
+      syncNow: () => this.sync(),
+      projects: () => this.projects
     })
   }
 
@@ -290,7 +293,8 @@ export class Supervisor {
       name: p.name,
       hidden: p.hidden === true,
       kind: p.kind,
-      hostId: p.hostId
+      hostId: p.hostId,
+      path: p.path
     }))
     const workspaces = new Map<string, WorkspaceInfo>()
     for (const w of workspaceRows.workspaces) {
@@ -469,6 +473,10 @@ export class Supervisor {
 
   createWorktree(input: CreateWorktreeInput): Promise<ActionResult> {
     return this.actions.createWorktree(input)
+  }
+
+  addProject(input: AddProjectInput): Promise<AddProjectResult> {
+    return this.actions.addProject(input)
   }
 
   private publish(): void {

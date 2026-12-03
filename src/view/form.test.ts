@@ -1,7 +1,7 @@
 import { assert, test } from 'orca/testing'
 import { busySnapshot } from '../fixtures'
-import { MAX_NAME_CHARS, MAX_PROMPT_CHARS } from '../protocol'
-import { agentOptions, buildCreateInput, defaultAgent, emptyForm, hostLabel, NO_AGENT, resolveAgent, afterCreate } from './form'
+import { MAX_NAME_CHARS, MAX_PATH_CHARS, MAX_PROMPT_CHARS, projectPathProblem, type ProjectView } from '../protocol'
+import { ADD_PROJECT, agentOptions, buildCreateInput, defaultAgent, emptyForm, hostLabel, NO_AGENT, pickProject, projectChoices, resolveAgent, afterCreate } from './form'
 
 const launchable = busySnapshot.launchableAgents
 
@@ -84,4 +84,45 @@ test('Run on says Local for this machine, else the host id', () => {
 test('field limits come from the protocol', () => {
   assert.equal(MAX_NAME_CHARS, 120)
   assert.equal(MAX_PROMPT_CHARS, 4000)
+})
+
+const project = (id: string, over: Partial<ProjectView> = {}): ProjectView => ({
+  id,
+  name: id.toUpperCase(),
+  agents: [],
+  counts: { attention: 0, working: 0, completed: 0 },
+  workspaces: [],
+  canCreateWorktree: true,
+  hostId: 'local',
+  ...over
+})
+
+test('the Project select offers only Git projects, in order, naming hosts other than this machine', () => {
+  const projects = [project('p1'), project('f1', { canCreateWorktree: false }), project('p2', { hostId: 'ssh:box' })]
+  assert.deepEqual(projectChoices(projects), [
+    { value: 'p1', label: 'P1' },
+    { value: 'p2', label: 'P2 (ssh:box)' }
+  ])
+})
+
+test('the project that opened the form is preselected, also when it has no agents; else the first Git project', () => {
+  const projects = [project('p1'), project('p2'), project('f1', { canCreateWorktree: false })]
+  assert.equal(pickProject('p2', projects), 'p2')
+  assert.equal(pickProject(null, projects), 'p1')
+  assert.equal(pickProject('f1', projects), 'p1')
+  assert.equal(pickProject('gone', projects), 'p1')
+  assert.equal(pickProject('p1', [project('f1', { canCreateWorktree: false })]), '')
+  assert.equal(projectChoices([]).some((c) => c.value === ADD_PROJECT), false)
+})
+
+test('a project path must be absolute, short and clean', () => {
+  assert.equal(projectPathProblem('C:\\code\\app'), null)
+  assert.equal(projectPathProblem('C:/code/app'), null)
+  assert.equal(projectPathProblem('\\\\server\\share\\app'), null)
+  assert.equal(projectPathProblem('/home/me/app'), null)
+  assert.match(projectPathProblem('') ?? '', /Enter/)
+  assert.match(projectPathProblem('code/app') ?? '', /absolute/)
+  assert.match(projectPathProblem('--kind folder') ?? '', /absolute/)
+  assert.match(projectPathProblem('C:\\a\nb') ?? '', /control/)
+  assert.match(projectPathProblem('/' + 'x'.repeat(MAX_PATH_CHARS)) ?? '', /at most/)
 })

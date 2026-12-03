@@ -1,14 +1,20 @@
 // What a person can ask the panel to do with an agent: show it, close its finished terminal,
 // or create a worktree. Every action answers with an ActionResult and never throws.
 import type { OrcaWorkerApi } from 'orca/worker'
+import type { ProjectInfo } from '../domain'
 import {
   MAX_NAME_CHARS,
   MAX_PROMPT_CHARS,
+  projectPathProblem,
   type ActionResult,
+  type AddProjectInput,
+  type AddProjectResult,
   type AgentView,
   type CreateWorktreeInput,
   type LaunchableAgent
 } from '../protocol'
+import { normalizePath } from '../workspace-extras'
+import { cliDeps } from './cli-data'
 import { describe } from './util'
 
 /** What the actions need from the supervisor's model. */
@@ -25,6 +31,23 @@ export interface ActionModel {
   /** The agent with this key exactly as Orca last answered it (not merged with events). */
   raw(workspaceId: string, key: string): { state: AgentView['state']; stateStartedAt: number; terminalId: string | null } | null
   requestSync(): void
+  /** The Orca CLI's path, or null when none ships next to Orca. */
+  cli(): string | null
+  /** Re-reads projects and workspaces now; resolves once that read has finished. */
+  syncNow(): Promise<void>
+  /** The projects `project.list` gave in the last read. */
+  projects(): readonly ProjectInfo[]
+}
+
+/** The project id `orca repo add --json` names, whichever of its likely shapes it uses. */
+function addedRepoId(answer: unknown): string | null {
+  const result = (answer as { result?: unknown })?.result as Record<string, unknown> | undefined
+  if (!result || typeof result !== 'object') return null
+  for (const candidate of [result.repo, result.project, result]) {
+    const id = (candidate as { id?: unknown } | undefined)?.id
+    if (typeof id === 'string' && id) return id
+  }
+  return null
 }
 
 /** A trimmed string, '' for undefined, null for any other type. */
@@ -45,6 +68,8 @@ export class Actions {
   private readonly closing = new Set<string>()
   /** Projects with a worktree being created, so a double click cannot create two. */
   private readonly creating = new Set<string>()
+  /** A project is being added, so a double click cannot run `repo add` twice. */
+  private adding = false
 
   constructor(
     private readonly orca: OrcaWorkerApi,
@@ -180,5 +205,40 @@ export class Actions {
     }
     this.model.requestSync()
     return { ok: true }
+  }
+
+  /**
+   * Adds a Git repository on this machine as an Orca project (`orca repo add`), re-reads, and
+   * answers with the project's id once Orca lists it. The panel is not trusted: the path must be
+   * absolute and clean. A repository Orca already has is found by its path, not added twice.
+   */
+  async addProject(input: AddProjectInput): Promise<AddProjectResult> {
+    if (this.model.isDisposed()) return { ok: false, reason: 'Agent Supervisor is stopping.' }
+    const path = typeof input?.path === 'string' ? input.path.trim() : ''
+    const problem = projectPathProblem(path)
+    if (problem) return { ok: false, reason: problem }
+    const cli = this.model.cli()
+    if (!cli) return { ok: false, reason: 'The Orca CLI was not found next to Orca, so projects cannot be added from here.' }
+    if (this.adding) return { ok: false, reason: 'A project is already being added.' }
+    this.adding = true
+    let answer: unknown
+    try {
+      answer = await cliDeps.addRepo(cli, path)
+    } catch (error) {
+      return { ok: false, reason: `Orca did not add the project: ${describe(error)}` }
+    } finally {
+      this.adding = false
+    }
+    await this.model.syncNow()
+    const id = addedRepoId(answer)
+    const wanted = normalizePath(path)
+    const projects = this.model.projects()
+    const project =
+      (id ? projects.find((p) => p.id === id) : undefined) ??
+      projects.find((p) => p.path !== undefined && normalizePath(p.path) === wanted)
+    if (!project) return { ok: false, reason: 'Orca added the project but does not list it yet. Refresh and pick it.' }
+    if (project.kind !== 'git') return { ok: false, reason: `"${project.name}" is a folder project, so it cannot get worktrees.` }
+    if (project.hidden) return { ok: false, reason: `"${project.name}" is hidden in Orca. Show it again from Orca's Hidden projects.` }
+    return { ok: true, projectId: project.id }
   }
 }

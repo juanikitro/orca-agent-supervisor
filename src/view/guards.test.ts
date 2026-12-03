@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { isWebUrl, pruneCollapsed, shouldKeepModal, validAnchor } from './guards'
+import { ANY_PROJECT, isWebUrl, pruneCollapsed, shouldKeepModal, validAnchor } from './guards'
 
 test('isWebUrl accepts only http and https', () => {
   assert.equal(isWebUrl('https://github.com/a/b/pull/1'), true)
@@ -17,14 +17,13 @@ test('pruneCollapsed drops ids of projects that no longer exist and keeps the sa
   assert.deepEqual(pruneCollapsed({ gone: true }, []), {})
 })
 
-test('shouldKeepModal: only for a ready snapshot with that project still able to create worktrees', () => {
-  const projects = [{ id: 'p1', canCreateWorktree: true }, { id: 'p2', canCreateWorktree: false }]
-  assert.equal(shouldKeepModal('p1', { status: 'ready', projects }), true)
-  assert.equal(shouldKeepModal('p2', { status: 'ready', projects }), false)
-  assert.equal(shouldKeepModal('p9', { status: 'ready', projects }), false)
-  assert.equal(shouldKeepModal('p1', { status: 'error', projects }), false)
-  assert.equal(shouldKeepModal('p1', { status: 'loading', projects }), false)
-  assert.equal(shouldKeepModal(null, { status: 'ready', projects }), false)
+test('shouldKeepModal: while the snapshot is ready, whichever project opened it (it picks its own)', () => {
+  assert.equal(shouldKeepModal('p1', { status: 'ready' }), true)
+  assert.equal(shouldKeepModal('gone', { status: 'ready' }), true)
+  assert.equal(shouldKeepModal(ANY_PROJECT, { status: 'ready' }), true)
+  assert.equal(shouldKeepModal('p1', { status: 'error' }), false)
+  assert.equal(shouldKeepModal('p1', { status: 'loading' }), false)
+  assert.equal(shouldKeepModal(null, { status: 'ready' }), false)
 })
 
 test('validAnchor rejects empty or non-finite rects', () => {

@@ -4,7 +4,7 @@ import type { AgentView } from '../protocol'
 import { highlightMark, relatedKeys, type MenuItem } from '../view/extras'
 import { cardsOf, elsewhereCount, listedKeys, visibleProjects } from '../view/layout'
 import { isNarrowBoardWidth, observeBoardWidth } from '../view/board'
-import { pruneCollapsed, shouldKeepModal, validAnchor } from '../view/guards'
+import { ANY_PROJECT, pruneCollapsed, shouldKeepModal, validAnchor } from '../view/guards'
 import { DEFAULT_PREFS, type Prefs } from '../view/prefs'
 import type { CardContext } from './card'
 import { FeedView } from './feed'
@@ -164,7 +164,7 @@ export function App(): Out {
     hideTip()
   }, [view, hideTip])
 
-  // The Create worktree modal closes when its project disappears or the snapshot is no longer ready.
+  // The Create worktree modal closes when the snapshot is no longer ready; it picks its own project.
   useEffect(() => {
     if (creating !== null && snapshot && !shouldKeepModal(creating, snapshot)) setCreating(null)
   }, [creating, snapshot])
@@ -281,12 +281,19 @@ export function App(): Out {
     },
     openCreate: (id: string) => setCreating(id)
   }
-  const modalProject = creating ? snapshot.projects.find((p) => p.id === creating && p.canCreateWorktree) : undefined
+  const modalOpen = creating !== null && snapshot.status === 'ready'
   const noProjects = snapshot.projects.length === 0
 
   return html`<${Fragment}>
-    <main class=${`page${prefs.density === 'comfortable' ? ' comfortable' : ''}${graphView ? ' graph-page' : ''}`} inert=${modalProject !== undefined}>
-      <${Header} totals=${snapshot.totals} prefs=${prefs} refreshing=${refreshing} setPref=${setPref} refresh=${refresh} />
+    <main class=${`page${prefs.density === 'comfortable' ? ' comfortable' : ''}${graphView ? ' graph-page' : ''}`} inert=${modalOpen}>
+      <${Header}
+        totals=${snapshot.totals}
+        prefs=${prefs}
+        refreshing=${refreshing}
+        setPref=${setPref}
+        refresh=${refresh}
+        create=${snapshot.status === 'ready' ? () => setCreating(ANY_PROJECT) : undefined}
+      />
       ${lost ? html`<${Callout} tone="warn">${`Could not reach the worker (${lost}). Showing the last known state.`}<//>` : null}
       ${notice ? html`<${Callout} tone=${notice.tone} onDismiss=${() => setNotice(null)}>${notice.text}<//>` : null}
       ${snapshot.warnings.length > 0
@@ -311,7 +318,7 @@ export function App(): Out {
               collapsed=${prefs.collapsed[project.id] === true}
               narrow=${boardNarrow}
               completedExpanded=${completedExpanded[project.id] === true}
-              modalOpen=${modalProject !== undefined}
+              modalOpen=${modalOpen}
               ctx=${ctx}
               actions=${{ ...actions, toggleCompleted: (id: string) => setCompletedExpanded((current) => ({ ...current, [id]: !current[id] })) }}
               launchable=${snapshot.launchableAgents}
@@ -323,12 +330,13 @@ export function App(): Out {
     ${menu && menued && !overlayBlocked
       ? html`<${ContextMenu} key=${menu.key} card=${menued.card} elsewhere=${menued.elsewhere} without=${prefs.view !== 'board' ? 'highlight' : undefined} at=${menu.at} onPick=${(item: MenuItem) => pick(menued, item)} onClose=${closeMenu} />`
       : null}
-    ${modalProject
+    ${modalOpen
       ? html`<${CreateWorktreeModal}
-          key=${modalProject.id}
-          project=${modalProject}
+          key=${creating}
+          projects=${snapshot.projects}
+          initialProjectId=${creating === ANY_PROJECT ? null : creating}
           launchable=${snapshot.launchableAgents}
-          onClose=${() => closeModal(modalProject.id)}
+          onClose=${() => closeModal(creating ?? ANY_PROJECT)}
         />`
       : null}
   <//>`

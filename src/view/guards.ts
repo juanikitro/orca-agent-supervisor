@@ -15,13 +15,15 @@ export function pruneCollapsed(collapsed: Record<string, boolean>, projectIds: r
   return next
 }
 
-/** The Create worktree modal stays only while a ready snapshot still lists its project as able to create one. */
-export function shouldKeepModal(
-  creating: string | null,
-  snapshot: { status: string; projects: readonly { id: string; canCreateWorktree: boolean }[] }
-): boolean {
-  if (creating === null || snapshot.status !== 'ready') return false
-  return snapshot.projects.some((p) => p.id === creating && p.canCreateWorktree)
+/** What the modal state holds when the header's "+" opened it: no project is preferred. */
+export const ANY_PROJECT = '__any_project__'
+
+/**
+ * The Create worktree modal stays open while the snapshot is ready. Its project is chosen inside
+ * the form (and can be added there), so a project that disappears does not close it.
+ */
+export function shouldKeepModal(creating: string | null, snapshot: { status: string }): boolean {
+  return creating !== null && snapshot.status === 'ready'
 }
 
 /** A tooltip needs an anchor with a finite position and a real size. */

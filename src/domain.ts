@@ -40,6 +40,8 @@ export interface ProjectInfo {
   kind?: 'git' | 'folder'
   /** `local`, `ssh:…` or `runtime:…`, as `project.list` gives it. */
   hostId?: string | null
+  /** The project's folder, as `project.list` gives it. */
+  path?: string
 }
 
 export interface WorkspaceInfo {
