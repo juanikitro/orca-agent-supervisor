@@ -53,9 +53,9 @@ Screenshots use sample data.
   reply (three lines), unanswered orchestration questions to it and linked PRs/issues. Press a row to
   open the agent; ↑/↓/Home/End move between rows; right-click and hover show the same menu and tooltip as on cards (the queue does not highlight related cards). With nobody
   waiting it says so and shows the working/completed counts.
-- **Feed**: orchestration messages across sessions, newest first, deduplicated, grouped by day, with
-  from → to, type and subject; unanswered questions stand out. Filter by project, by type, or
-  questions only; press a side to open that session. It shows the whole orchestration mailbox of the last 48 hours
+- **Feed**: orchestration messages across sessions, newest first, deduplicated and grouped by day.
+  The subject comes first, followed by sender, recipient, type and time. Filter by project, type,
+  all questions or unresolved questions; press a listed side to open that session. It shows the whole orchestration mailbox of the last 48 hours
   (at most 200 messages), including sessions that are no longer listed; only listed sides can be opened.
 - **Graph view** (Graph): an Obsidian-like force-directed graph of
   projects, worktrees, agents and linked PRs/issues. A worktree with a single agent has no node of

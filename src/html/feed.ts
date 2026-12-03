@@ -20,14 +20,20 @@ export const FEED_CSS = `
 }
 .feed-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .feed-row {
-  display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 4px;
+  display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 5px 6px;
   border-radius: calc(var(--orca-radius) - 2px);
 }
+.feed-row + .feed-row { border-top: 1px solid var(--orca-border); }
 .feed-row.unanswered {
   background: color-mix(in srgb, var(--sup-warning) 14%, transparent); box-shadow: inset 2px 0 0 var(--sup-warning);
 }
+.feed-subject { font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
+.feed-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px;
+  font-size: 11px; color: var(--orca-muted-foreground);
+}
 .feed-time { flex-shrink: 0; color: var(--orca-muted-foreground); font-variant-numeric: tabular-nums; }
-.feed-sides { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; max-width: 55%; }
+.feed-sides { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
 .feed-side { min-width: 0; max-width: 100%; }
 button.feed-side {
   padding: 0 2px; background: transparent; border: 1px solid transparent; cursor: pointer;
@@ -36,7 +42,6 @@ button.feed-side {
 button.feed-side:hover { background: var(--orca-muted); }
 button.feed-side:focus-visible { outline: 2px solid var(--orca-ring); outline-offset: 1px; }
 .feed-arrow { flex-shrink: 0; color: var(--orca-muted-foreground); }
-.feed-subject { flex: 1 1 0; min-width: 0; }
 .feed-foot { margin-top: 6px; font-size: 11px; }
 `
 
@@ -58,15 +63,17 @@ function Side({ side, ctx }: { side: FeedSide; ctx: CardContext }): Out {
 
 function Row({ entry, ctx }: { entry: FeedEntry; ctx: CardContext }): Out {
   return html`<li class=${`feed-row${entry.needsReply ? ' unanswered' : ''}`}>
-    <span class="feed-time">${clockText(entry.at, entry.at)}</span>
-    <span class="feed-sides">
-      <${Side} side=${entry.from} ctx=${ctx} />
-      <span class="feed-arrow" aria-label="to">→</span>
-      <${Side} side=${entry.to} ctx=${ctx} />
-    </span>
-    <${Badge} tone=${typeTone(entry.type)}>${entry.type}<//>
-    ${entry.needsReply ? html`<${Badge} tone="warning">unanswered<//>` : null}
-    <span class="feed-subject trunc" title=${entry.subject}>${entry.subject}</span>
+    <strong class="feed-subject">${entry.subject}</strong>
+    <div class="feed-meta">
+      <span class="feed-time">${clockText(entry.at, entry.at)}</span>
+      <span class="feed-sides">
+        <${Side} side=${entry.from} ctx=${ctx} />
+        <span class="feed-arrow" aria-label="to">→</span>
+        <${Side} side=${entry.to} ctx=${ctx} />
+      </span>
+      <${Badge} tone=${typeTone(entry.type)}>${entry.type}<//>
+      ${entry.needsReply ? html`<${Badge} tone="warning">unanswered<//>` : null}
+    </div>
   </li>`
 }
 
@@ -74,6 +81,7 @@ export function FeedView({ snapshot, ctx }: { snapshot: Snapshot; ctx: CardConte
   const [projectId, setProjectId] = useState<string | null>(null)
   const [type, setType] = useState<string | null>(null)
   const [questionsOnly, setQuestionsOnly] = useState(false)
+  const [unresolvedOnly, setUnresolvedOnly] = useState(false)
 
   const all = useMemo(() => feedEntries(snapshot), [snapshot])
   const facets = useMemo(() => feedFacets(all), [all])
@@ -81,8 +89,8 @@ export function FeedView({ snapshot, ctx }: { snapshot: Snapshot; ctx: CardConte
   const projectValue = facets.projects.some((p) => p.id === projectId) ? projectId : null
   const typeValue = type !== null && facets.types.includes(type) ? type : null
   const shown = useMemo(
-    () => filterFeed(all, { projectId: projectValue, type: typeValue, questionsOnly }),
-    [all, projectValue, typeValue, questionsOnly]
+    () => filterFeed(all, { projectId: projectValue, type: typeValue, questionsOnly, unresolvedOnly }),
+    [all, projectValue, typeValue, questionsOnly, unresolvedOnly]
   )
   const days = useMemo(() => groupByDay(shown, ctx.now), [shown, ctx.now])
 
@@ -104,6 +112,7 @@ export function FeedView({ snapshot, ctx }: { snapshot: Snapshot; ctx: CardConte
         ${facets.types.map((t) => html`<option key=${t} value=${t}>${t}</option>`)}
       </select>
       <${Switch} label="Questions only" checked=${questionsOnly} onChange=${setQuestionsOnly} />
+      <${Switch} label="Unresolved questions" checked=${unresolvedOnly} onChange=${setUnresolvedOnly} />
     </div>
     ${days.length === 0
       ? html`<div class="empty"><span class="muted">No messages match these filters.</span></div>`

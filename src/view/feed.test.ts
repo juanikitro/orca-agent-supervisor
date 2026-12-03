@@ -109,6 +109,30 @@ test('type filter and questions-only filter', () => {
   assert.equal(filterFeed(e, { projectId: 'p2', type: null, questionsOnly: true }).length, 0)
 })
 
+test('unresolved questions require a reply and respect the existing project and type filters', () => {
+  const s = snap(project('p1', 'Alpha', [agent('A', 'Lead', [])]))
+  const from = { sessionId: null, label: 'Worker' }
+  const to = { sessionId: 'A', label: 'Lead' }
+  const pending = { id: 'pending', type: 'question', subject: 'Needs a decision', at: at(0, 9), from, to, needsReply: true }
+  s.mail = [
+    { ...pending, id: 'answered', at: at(0, 12), needsReply: false },
+    { ...pending, id: 'unlisted', at: at(0, 11), to: from },
+    { ...pending, id: 'status', at: at(0, 10), type: 'status' },
+    pending,
+    pending
+  ]
+  const entries = feedEntries(s)
+  const all = { projectId: null, type: null, questionsOnly: false }
+  const unresolved = { ...all, unresolvedOnly: true }
+  const ids = (filter: Parameters<typeof filterFeed>[1]) => filterFeed(entries, filter).map((e) => e.id)
+
+  assert.deepEqual(ids(unresolved), ['unlisted', 'pending'])
+  assert.deepEqual(ids({ ...unresolved, projectId: 'p1', type: 'question' }), ['pending'])
+  assert.deepEqual(ids({ ...unresolved, type: 'status' }), [])
+  assert.deepEqual(ids({ ...all, questionsOnly: true }), ['answered', 'unlisted', 'pending'])
+  assert.deepEqual(ids(all), ['answered', 'unlisted', 'status', 'pending'])
+})
+
 test('facets list the projects and types present, sorted', () => {
   const f = feedFacets(fixture())
   assert.deepEqual(f.projects, [{ id: 'p1', name: 'Alpha' }, { id: 'p2', name: 'Beta' }])

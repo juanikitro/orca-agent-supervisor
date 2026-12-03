@@ -28,6 +28,7 @@ export interface FeedFilter {
   projectId: string | null
   type: string | null
   questionsOnly: boolean
+  unresolvedOnly?: boolean
 }
 
 export interface FeedFacets {
@@ -125,7 +126,8 @@ export function filterFeed(entries: readonly FeedEntry[], filter: FeedFilter): F
     (e) =>
       (filter.projectId === null || e.from.projectId === filter.projectId || e.to.projectId === filter.projectId) &&
       (filter.type === null || e.type === filter.type) &&
-      (!filter.questionsOnly || e.type === 'question')
+      (!filter.questionsOnly || e.type === 'question') &&
+      (!filter.unresolvedOnly || (e.type === 'question' && e.needsReply))
   )
 }
 
