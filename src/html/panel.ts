@@ -5,10 +5,11 @@ import { App } from './app'
 import { html, render } from './h'
 import { FEED_CSS } from './feed'
 import { QUEUE_CSS } from './queue'
+import { HEADER_CSS } from './header'
 import { CSS } from './styles'
 
 const style = document.createElement('style')
-style.textContent = CSS + QUEUE_CSS + FEED_CSS
+style.textContent = CSS + HEADER_CSS + QUEUE_CSS + FEED_CSS
 document.head.append(style)
 
 const root = document.createElement('div')

@@ -47,12 +47,11 @@ Screenshots use sample data.
   when, counts, linked PRs and issues.
 - **Right-click a card** (or Shift+F10 on a focused card) for a menu: Open, Close terminal (when
   allowed), Copy branch, Copy session id, Copy workspace name, Highlight related.
-- **Views** (`Board | Queue | Graph | Feed` in the header, remembered):
-- **Queue** ("needs me"): one flat list of every agent waiting on you across projects, longest wait
-  first, with its project and branch, state, how long it has waited (red from 10 minutes), its last
-  reply (three lines), unanswered orchestration questions to it and linked PRs/issues. Press a row to
-  open the agent; ↑/↓/Home/End move between rows; right-click and hover show the same menu and tooltip as on cards (the queue does not highlight related cards). With nobody
-  waiting it says so and shows the working/completed counts.
+- **Views** (`Board | Queue | Graph | Feed` in the header, remembered): Queue shows the attention count.
+- **Queue** ("needs me"): agents waiting across projects, longest wait first. An unanswered question
+  leads when available; otherwise the row shows the reported state. Select a row to reveal its
+  details, or choose **Open session** to navigate. ↑/↓/Home/End move between row summaries;
+  right-click opens the card menu. With nobody waiting, the Queue shows the working/completed counts.
 - **Feed**: orchestration messages across sessions, newest first, deduplicated and grouped by day.
   The subject comes first, followed by sender, recipient, type and time. Filter by project, type,
   all questions or unresolved questions; press a listed side to open that session. It shows the whole orchestration mailbox of the last 48 hours
@@ -66,8 +65,8 @@ Screenshots use sample data.
   to open it (right-click for its menu), click a PR/issue to open it in the browser. The layout is
   settled before it is first shown, positions stay put across updates, and the simulation stops
   when idle.
-- **Compact** switch in the header: off gives a comfortable layout with more spacing and two-line
-  titles and replies; remembered.
+- **Settings** in the header holds the remembered **Compact**, **Notify** and **Hide empty projects**
+  switches. Turning Compact off adds spacing and allows two-line titles and replies.
 - **Click a card** to open the agent: it focuses that agent's own terminal. For agents without an
   Orca terminal (Orca's agent chats) it opens their workspace (see Limitations).
 - **Close** (Completed agents with a terminal only): focuses the terminal, asks Orca again whether

@@ -4,6 +4,13 @@ import type { Prefs } from '../view/prefs'
 import { html, type Out } from './h'
 import { Badge, IconButton, Segmented, Switch } from './parts'
 
+export const HEADER_CSS = `
+.header-settings { position: relative; }
+.header-settings > summary { cursor: pointer; color: var(--orca-muted-foreground); }
+.header-settings[open] { display: flex; align-items: center; gap: 8px; }
+.header-settings-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+`
+
 export function Header(props: {
   totals: Snapshot['totals']
   prefs: Prefs
@@ -25,16 +32,21 @@ export function Header(props: {
         value=${prefs.view}
         options=${[
           { value: 'board', label: 'Board' },
-          { value: 'queue', label: 'Queue' },
+          { value: 'queue', label: `Queue (${attention})` },
           { value: 'graph', label: 'Graph' },
           { value: 'feed', label: 'Feed' }
         ]}
         onChange=${(v: Prefs['view']) => setPref('view', v)}
       />
-      <${Switch} label="Hide empty projects" checked=${prefs.hideEmpty} onChange=${(v: boolean) => setPref('hideEmpty', v)} />
       <${Switch} label="Attention first" checked=${prefs.attentionFirst} onChange=${(v: boolean) => setPref('attentionFirst', v)} />
-      <${Switch} label="Compact" checked=${prefs.density === 'compact'} onChange=${(v: boolean) => setPref('density', v ? 'compact' : 'comfortable')} />
-      <${Switch} label="Notify" checked=${prefs.notifyOnAttention} onChange=${(v: boolean) => setPref('notifyOnAttention', v)} />
+      <details class="header-settings">
+        <summary>Settings</summary>
+        <div class="header-settings-controls">
+          <${Switch} label="Compact" checked=${prefs.density === 'compact'} onChange=${(v: boolean) => setPref('density', v ? 'compact' : 'comfortable')} />
+          <${Switch} label="Notify" checked=${prefs.notifyOnAttention} onChange=${(v: boolean) => setPref('notifyOnAttention', v)} />
+          <${Switch} label="Hide empty projects" checked=${prefs.hideEmpty} onChange=${(v: boolean) => setPref('hideEmpty', v)} />
+        </div>
+      </details>
       <${IconButton} icon="refresh" label="Refresh: read every project, workspace and agent again" disabled=${props.refreshing} onClick=${props.refresh} />
     </div>
   </header>`
