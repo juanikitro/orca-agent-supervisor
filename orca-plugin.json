@@ -3,7 +3,7 @@
   "id": "agent-supervisor",
   "name": "Agent Supervisor",
   "version": "0.1.1",
-  "description": "One panel that shows every agent in every Orca project, grouped by project into Needs attention, Working and Completed.",
+  "description": "Supervise every coding agent across every Orca project: a board per project (Needs attention, Working, Completed), a needs-me queue, a graph of projects, worktrees and agents, and a feed of agent-to-agent messages.",
   "license": "MIT",
   "author": {
     "name": "juanikitro",

@@ -122,6 +122,11 @@ export interface Snapshot {
   error: string | null
   /** When the last full read from Orca finished (ms since epoch), or null before the first. */
   syncedAt: number | null
+  /**
+   * The whole orchestration mailbox of the last 48 h, newest first (at most MAX_MAIL), including
+   * mail between sessions that are not listed anymore. Absent until the CLI was read.
+   */
+  mail?: MailView[]
   /** Agents the create-worktree form offers, installed ones first; never empty once ready. */
   launchableAgents: LaunchableAgent[]
 }
@@ -139,6 +144,8 @@ export const LONG_WAIT_MS = 10 * 60_000
 
 /** Longest prompt the create-worktree form sends to the optional agent. */
 export const MAX_PROMPT_CHARS = 4000
+/** Most mailbox messages a snapshot carries. */
+export const MAX_MAIL = 200
 /** Longest worktree name and base branch the form sends. */
 export const MAX_NAME_CHARS = 120
 
@@ -157,6 +164,25 @@ export interface CreateWorktreeInput {
   skipSetup?: boolean
   /** Show the new worktree in Orca when it is ready. */
   open?: boolean
+}
+
+/** One side of an orchestration message: a session when Orca names one, else Orca's handle label. */
+export interface MailSide {
+  sessionId: string | null
+  /** The session's title when known, else a short label for the handle (a Run, a worker). */
+  label: string
+}
+
+/** One orchestration mailbox message, whoever the sides are (listed or not). */
+export interface MailView {
+  id: string
+  type: string
+  subject: string
+  at: number
+  /** An unread question. */
+  needsReply: boolean
+  from: MailSide
+  to: MailSide
 }
 
 export interface ActionResult {
