@@ -56,12 +56,13 @@ Screenshots use sample data.
   The subject comes first, followed by sender, recipient, type and time. Filter by project, type,
   all questions or unresolved questions; press a listed side to open that session. It shows the whole orchestration mailbox of the last 48 hours
   (at most 200 messages), including sessions that are no longer listed; only listed sides can be opened.
-- **Graph view** (Graph): an Obsidian-like force-directed graph of
+- **Graph view** (Graph): a force-directed graph of
   projects, worktrees, agents and linked PRs/issues. A worktree with a single agent has no node of
   its own (the agent hangs from the project); worktrees with several agents group them. Workers hang from their
-  coordinator. Dashed edges link sessions that message each other. Agents are
-  colored by state with their icon. Hover a node to highlight its neighbours and dim the rest; drag
-  nodes, zoom with the wheel, drag the background to pan, and Fit to see everything. Click an agent
+  coordinator. The legend distinguishes solid hierarchy edges from dashed communication edges.
+  Agent state is shown in text as well as color. Focus on a project to show its nodes and links.
+  Hover a node to highlight its neighbours and dim the rest; drag nodes, zoom with the wheel, drag
+  the background to pan, or use **Fit** to center the visible graph. Click an agent
   to open it (right-click for its menu), click a PR/issue to open it in the browser. The layout is
   settled before it is first shown, positions stay put across updates, and the simulation stops
   when idle.
