@@ -79,7 +79,7 @@ test('PRs and issues hang from the agent of a single-agent worktree and from the
   assert.equal(ref?.url, 'https://example.test/pr/1')
 })
 
-test('a coordinator is linked to its listed workers by a relation edge; unlisted workers add nothing', () => {
+test('a coordinator is linked to its listed workers by a structure edge; unlisted workers add nothing', () => {
   const coordinator = agent({
     key: 's:a',
     sessionId: 'a',
@@ -91,7 +91,8 @@ test('a coordinator is linked to its listed workers by a relation edge; unlisted
     ]
   })
   const g = buildGraph(snap([project('p1', [coordinator, agent({ key: 's:b', sessionId: 'b', workspaceId: 'w2' })])]), opts)
-  assert.deepEqual(edgePairs(g.edges, 'relation'), ['a:s:a>a:s:b'])
+  assert.deepEqual(edgePairs(g.edges, 'structure'), ['a:s:a>a:s:b', 'p:p1>a:s:a'])
+  assert.deepEqual(edgePairs(g.edges, 'relation'), [])
 })
 
 test('message peers are linked once, whichever direction the messages went, and never twice with a worker edge', () => {
@@ -115,8 +116,9 @@ test('message peers are linked once, whichever direction the messages went, and 
   })
   const c = agent({ key: 's:c', sessionId: 'c', workspaceId: 'w3', messages: [msg('5', 'in', 'a')] })
   const g = buildGraph(snap([project('p1', [a, b, c])]), opts)
-  // a-b is already the worker edge b > a; the messages add only a-c.
-  assert.deepEqual(edgePairs(g.edges, 'relation'), ['a:s:a>a:s:c', 'a:s:b>a:s:a'])
+  // a-b is already the structure edge b > a; the messages add only a-c.
+  assert.deepEqual(edgePairs(g.edges, 'structure').filter((e) => e.startsWith('a:')), ['a:s:b>a:s:a'])
+  assert.deepEqual(edgePairs(g.edges, 'relation'), ['a:s:a>a:s:c'])
 })
 
 test('hide empty drops projects without agents; otherwise they stay as lone nodes', () => {
@@ -142,7 +144,7 @@ test('agent nodes carry what the renderer needs: key, column, kind and a title-o
   assert.equal(g.nodes.find((n) => n.id === 'p:p1')?.size, 'lg')
 })
 
-test('a lineage worker (worktree child agent) is joined to its coordinator by a dashed relation edge', () => {
+test('a lineage worker (worktree child agent) hangs from its coordinator', () => {
   const coordinator = agent({
     key: 's:a',
     sessionId: 'a',
@@ -150,5 +152,63 @@ test('a lineage worker (worktree child agent) is joined to its coordinator by a 
     subagents: [{ id: 'l:s:b', kind: 'worker', label: 'Child', agent: 'codex', status: 'running', since: 1, sessionId: 'b' }]
   })
   const g = buildGraph(snap([project('p1', [coordinator, agent({ key: 's:b', sessionId: 'b', workspaceId: 'w2' })])]), opts)
-  assert.deepEqual(edgePairs(g.edges, 'relation'), ['a:s:a>a:s:b'])
+  assert.equal(g.nodes.find((n) => n.id === 'a:s:b')?.parentId, 'a:s:a')
+  assert.deepEqual(edgePairs(g.edges, 'relation'), [])
+})
+
+const workerOf = (sessionId: string) => ({ id: `l:${sessionId}`, kind: 'worker' as const, label: 'W', agent: 'codex', status: 'running' as const, since: 1, sessionId })
+
+test('a worker hangs from its coordinator: parent, structure edge, no dashed duplicate, refs stay on the worker', () => {
+  const coordinator = agent({ key: 's:a', sessionId: 'a', workspaceId: 'w1', subagents: [workerOf('b')] })
+  const worker = agent({ key: 's:b', sessionId: 'b', workspaceId: 'w2', refs: [pr(7)] })
+  const g = buildGraph(snap([project('p1', [coordinator, worker])]), opts)
+  assert.equal(g.nodes.find((n) => n.id === 'a:s:b')?.parentId, 'a:s:a')
+  assert.deepEqual(edgePairs(g.edges, 'structure'), ['a:s:a>a:s:b', 'a:s:b>r:https://example.test/pr/7', 'p:p1>a:s:a'])
+  assert.deepEqual(edgePairs(g.edges, 'relation'), [])
+  assert.equal(g.nodes.find((n) => n.id === 'r:https://example.test/pr/7')?.parentId, 'a:s:b')
+})
+
+test('other relation edges stay when a worker hangs from its coordinator', () => {
+  const coordinator = agent({ key: 's:a', sessionId: 'a', workspaceId: 'w1', subagents: [workerOf('b')] })
+  const msg = { id: '1', direction: 'out' as const, type: 'status', subject: '', peerSessionId: 'c', peerLabel: 'c', at: 0, needsReply: false }
+  const g = buildGraph(
+    snap([project('p1', [{ ...coordinator, messages: [msg] }, agent({ key: 's:b', sessionId: 'b', workspaceId: 'w2' }), agent({ key: 's:c', sessionId: 'c', workspaceId: 'w3' })])]),
+    opts
+  )
+  assert.deepEqual(edgePairs(g.edges, 'relation'), ['a:s:a>a:s:c'])
+})
+
+test('a worktree node is made only from the remaining non-worker agents', () => {
+  const coordinator = agent({ key: 's:a', sessionId: 'a', workspaceId: 'w1', subagents: [workerOf('b')] })
+  const worker = agent({ key: 's:b', sessionId: 'b', workspaceId: 'w2' })
+  const sibling = agent({ key: 's:c', sessionId: 'c', workspaceId: 'w2' })
+  const g = buildGraph(snap([project('p1', [coordinator, worker, sibling])]), opts)
+  // w2 keeps only s:c once s:b hangs from its coordinator: single-agent collapse applies.
+  assert.deepEqual(ids(g.nodes), ['a:s:a', 'a:s:b', 'a:s:c', 'p:p1'])
+  assert.deepEqual(edgePairs(g.edges, 'structure'), ['a:s:a>a:s:b', 'p:p1>a:s:a', 'p:p1>a:s:c'])
+  // With two remaining agents the worktree node stays and the worker is not under it.
+  const other = agent({ key: 's:d', sessionId: 'd', workspaceId: 'w2' })
+  const g2 = buildGraph(snap([project('p1', [coordinator, worker, sibling, other])]), opts)
+  assert.deepEqual(edgePairs(g2.edges, 'structure'), ['a:s:a>a:s:b', 'p:p1>a:s:a', 'p:p1>w:w2', 'w:w2>a:s:c', 'w:w2>a:s:d'])
+})
+
+test('a worker of several coordinators hangs from the first in snapshot order', () => {
+  const first = agent({ key: 's:a', sessionId: 'a', workspaceId: 'w1', subagents: [workerOf('c')] })
+  const second = agent({ key: 's:b', sessionId: 'b', workspaceId: 'w2', subagents: [workerOf('c')] })
+  const g = buildGraph(snap([project('p1', [first, second, agent({ key: 's:c', sessionId: 'c', workspaceId: 'w3' })])]), opts)
+  assert.equal(g.nodes.find((n) => n.id === 'a:s:c')?.parentId, 'a:s:a')
+  assert.deepEqual(edgePairs(g.edges, 'structure').filter((e) => e.endsWith('>a:s:c')), ['a:s:a>a:s:c'])
+})
+
+test('coordinator chains nest, and a cycle falls back to the project for the second link', () => {
+  const a = agent({ key: 's:a', sessionId: 'a', workspaceId: 'w1', subagents: [workerOf('b')] })
+  const b = agent({ key: 's:b', sessionId: 'b', workspaceId: 'w2', subagents: [workerOf('c')] })
+  const c = agent({ key: 's:c', sessionId: 'c', workspaceId: 'w3' })
+  const chain = buildGraph(snap([project('p1', [c, b, a])]), opts)
+  assert.deepEqual(edgePairs(chain.edges, 'structure'), ['a:s:a>a:s:b', 'a:s:b>a:s:c', 'p:p1>a:s:a'])
+  const loop = buildGraph(
+    snap([project('p1', [{ ...a, subagents: [workerOf('b')] }, { ...agent({ key: 's:b', sessionId: 'b', workspaceId: 'w2' }), subagents: [workerOf('a')] }])]),
+    opts
+  )
+  assert.deepEqual(edgePairs(loop.edges, 'structure'), ['a:s:a>a:s:b', 'p:p1>a:s:a'])
 })

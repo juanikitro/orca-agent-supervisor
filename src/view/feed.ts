@@ -1,6 +1,6 @@
 // Pure logic of the communication feed: merge every agent's mailbox into one deduplicated list,
 // filter it, and group it by day. No Orca or DOM access.
-import type { MessageView, Snapshot } from '../protocol'
+import type { MailSide, MailView, MessageView, Snapshot } from '../protocol'
 
 /** One end of a message. */
 export interface FeedSide {
@@ -48,6 +48,35 @@ interface Known {
 
 /** Builds the feed from the snapshot: one entry per message id, newest first. */
 export function feedEntries(snapshot: Snapshot): FeedEntry[] {
+  return snapshot.mail ? mailEntries(snapshot, snapshot.mail) : agentEntries(snapshot)
+}
+
+/** The whole mailbox: a side is listed (and openable) only when its session is a listed agent. */
+function mailEntries(snapshot: Snapshot, mail: readonly MailView[]): FeedEntry[] {
+  const known = new Map<string, Known>()
+  for (const project of snapshot.projects) {
+    for (const agent of project.agents) {
+      if (agent.sessionId) {
+        known.set(agent.sessionId, { label: agent.title ?? agent.workspaceName, projectId: project.id, projectName: project.name })
+      }
+    }
+  }
+  const side = (s: MailSide): FeedSide => {
+    const hit = s.sessionId ? known.get(s.sessionId) : undefined
+    return hit
+      ? { sessionId: s.sessionId, label: hit.label, projectId: hit.projectId, projectName: hit.projectName, listed: true }
+      : { sessionId: s.sessionId, label: s.label, projectId: null, projectName: null, listed: false }
+  }
+  const byId = new Map<string, FeedEntry>()
+  for (const m of mail) {
+    if (byId.has(m.id)) continue
+    byId.set(m.id, { id: m.id, from: side(m.from), to: side(m.to), type: m.type, subject: m.subject, at: m.at, needsReply: m.needsReply })
+  }
+  return [...byId.values()].sort((a, b) => b.at - a.at || a.id.localeCompare(b.id))
+}
+
+/** Fallback before the CLI was read: the per-agent messages the panel already has. */
+function agentEntries(snapshot: Snapshot): FeedEntry[] {
   const known = new Map<string, Known>()
   for (const project of snapshot.projects) {
     for (const agent of project.agents) {

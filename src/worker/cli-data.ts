@@ -4,6 +4,7 @@
 // empty answer, so a changed CLI output never looks like "nothing to show".
 import { findOrcaCli, runOrcaCli, type ReadOnlyCommand } from '../orca-cli'
 import {
+  buildMail,
   buildOrchestration,
   isInboxShape,
   isWorkerListShape,
@@ -11,12 +12,13 @@ import {
   parseWorkers,
   type OrchestrationView
 } from '../orchestration'
-import type { LaunchableAgent, RefView } from '../protocol'
+import { MAX_MAIL, type LaunchableAgent, type MailView, type RefView } from '../protocol'
 import {
   isAgentListShape,
   isInstalledShape,
   isWorktreeListShape,
   parseAgentList,
+  parseOrcaTitles,
   parseInstalledAgents,
   parseWorktreeLineage,
   parseWorktreeRefs,
@@ -44,6 +46,8 @@ const shapeWarning = (command: string, hidden: string) =>
 
 export class CliData {
   orchestration: OrchestrationView | null = null
+  /** The whole 48 h mailbox; null until the CLI was read (or when it could not be). */
+  mail: MailView[] | null = null
   listedAgents: ListedAgent[] = []
   refs = new Map<string, RefView[]>()
   /** Child workspace id → the worktree it was created from. */
@@ -58,10 +62,18 @@ export class CliData {
     private readonly log: (message: string) => void
   ) {}
 
-  async read(sessions: ReadonlyMap<string, { title: string; agent: string | null }>): Promise<void> {
+  /**
+   * @param toProvider Orca session id → provider session id, when known: the mailbox and workers
+   *   name Orca sessions, agents are listed by their provider session.
+   */
+  async read(
+    sessions: ReadonlyMap<string, { title: string; agent: string | null }>,
+    toProvider: (orcaSessionId: string) => string | null = () => null
+  ): Promise<void> {
     const cli = this.cli
     if (!cli) {
       this.orchestration = null
+      this.mail = null
       this.warnings = [
         'Orca CLI not found next to Orca: orchestration, last replies and linked PRs are hidden.'
       ]
@@ -77,17 +89,29 @@ export class CliData {
     ])
     const failed: string[] = []
     const warnings: string[] = []
+    // Titles by Orca session id, for sessions agents.list no longer shows.
+    const orcaTitles =
+      agents.status === 'fulfilled' && isAgentListShape(agents.value) ? parseOrcaTitles(agents.value) : new Map<string, string>()
 
     if (workers.status === 'fulfilled' && inbox.status === 'fulfilled') {
       const workersOk = isWorkerListShape(workers.value)
       const inboxOk = isInboxShape(inbox.value)
       if (!workersOk) warnings.push(shapeWarning('orchestration worker-list', 'orchestration workers are hidden'))
       if (!inboxOk) warnings.push(shapeWarning('orchestration inbox', 'orchestration messages are hidden'))
-      this.orchestration = buildOrchestration(
-        workersOk ? parseWorkers(workers.value) : [],
-        inboxOk ? parseMessages(inbox.value) : [],
-        { now: Date.now(), windowMs: MESSAGE_WINDOW_MS, perSession: PER_SESSION, sessions }
-      )
+      const workerRecords = workersOk ? parseWorkers(workers.value) : []
+      const messageRecords = inboxOk ? parseMessages(inbox.value) : []
+      const now = Date.now()
+      this.orchestration = buildOrchestration(workerRecords, messageRecords, {
+        now,
+        windowMs: MESSAGE_WINDOW_MS,
+        perSession: PER_SESSION,
+        sessions,
+        toProvider,
+        orcaTitles
+      })
+      this.mail = inboxOk
+        ? buildMail(workerRecords, messageRecords, { now, windowMs: MESSAGE_WINDOW_MS, max: MAX_MAIL, sessions, toProvider, orcaTitles })
+        : null
     } else {
       const reason = workers.status === 'rejected' ? workers.reason : (inbox as PromiseRejectedResult).reason
       failed.push(`orchestration (${describe(reason)})`)

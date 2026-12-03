@@ -4,6 +4,7 @@ import {
   isInstalledShape,
   isWorktreeListShape,
   matchLastMessages,
+  parseOrcaTitles,
   parseAgentList,
   parseInstalledAgents,
   parseWorktreeLineage,
@@ -169,4 +170,13 @@ test('resolves an Orca session id to the provider session through the pane map',
   assert.equal(resolveOrcaSession('osess-1', panes), 'prov-1')
   assert.equal(resolveOrcaSession('osess-10', panes), 'prov-10')
   assert.equal(resolveOrcaSession('osess-2', panes), null)
+})
+
+test('parseOrcaTitles maps every agent-list row to its title by Orca session id', () => {
+  const titles = parseOrcaTitles({ ok: true, result: { agents: [
+    { orcaSessionId: 'o1', title: 'Fix login' },
+    { orcaSessionId: 'o2', title: null },
+    { title: 'no id' }
+  ] } })
+  assert.deepEqual([...titles], [['o1', 'Fix login']])
 })

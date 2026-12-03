@@ -148,6 +148,7 @@ export class Supervisor {
       warnings,
       syncedAt: this.syncedAt,
       launchableAgents,
+      mail: this.cliData.mail,
       extras: {
         titles: new Map([...this.sessions].map(([id, s]) => [id, s.title])),
         orchestration: this.cliData.orchestration,
@@ -204,7 +205,7 @@ export class Supervisor {
         do {
           this.cliAgain = false
           this.cliReadAt = Date.now()
-          await this.cliData.read(this.sessions)
+          await this.cliData.read(this.sessions, (id) => resolveOrcaSession(id, this.panes.entries))
           this.publish()
         } while (this.cliAgain && !this.disposed)
       } catch (error) {

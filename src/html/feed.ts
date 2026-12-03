@@ -1,5 +1,5 @@
 // The communication feed: orchestration messages across sessions, newest first, grouped by day.
-import type { Snapshot } from '../protocol'
+import { MAX_MAIL, type Snapshot } from '../protocol'
 import type { Tone } from '../view/layout'
 import { feedEntries, feedFacets, filterFeed, groupByDay, type FeedEntry, type FeedSide } from '../view/feed'
 import { clockText } from '../view/extras'
@@ -40,7 +40,7 @@ button.feed-side:focus-visible { outline: 2px solid var(--orca-ring); outline-of
 .feed-foot { margin-top: 6px; font-size: 11px; }
 `
 
-const FOOTER = 'Orca orchestration mail of the last 48 h (newest 8 per session).'
+const FOOTER = `Orca orchestration mail of the last 48 h (at most ${MAX_MAIL} messages).`
 
 function typeTone(type: string): Tone {
   return type === 'question' ? 'warning' : type === 'escalation' ? 'danger' : 'neutral'

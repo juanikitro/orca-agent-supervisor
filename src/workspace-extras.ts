@@ -143,6 +143,20 @@ export function parseWorktreeLineage(json: unknown): Map<string, WorktreeLineage
  * Orca session id → provider session id, through the pane keys (`structured-agent-session-<id>:<chat>`)
  * that agent status events tied to a session.
  */
+/** `orca agent list --json` → Orca session id → title, for every row that has both. */
+export function parseOrcaTitles(json: unknown): Map<string, string> {
+  const out = new Map<string, string>()
+  const agents = obj(obj(json).result).agents
+  if (!Array.isArray(agents)) return out
+  for (const item of agents) {
+    const raw = obj(item)
+    const id = str(raw.orcaSessionId)
+    const title = str(raw.title)
+    if (id && title) out.set(id, title)
+  }
+  return out
+}
+
 export function resolveOrcaSession(orcaSessionId: string, panes: ReadonlyMap<string, string>): string | null {
   const prefix = `structured-agent-session-${orcaSessionId}:`
   for (const [paneKey, sessionId] of panes) if (paneKey.startsWith(prefix)) return sessionId

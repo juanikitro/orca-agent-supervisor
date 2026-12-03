@@ -1,7 +1,7 @@
 // Pure parsing of Orca's orchestration data (`orca orchestration worker-list` and `inbox`, both
 // `--json --full`). It turns workers and mailbox messages into per-session subagents, messages
 // and links. Nothing here runs a process; src/orca-cli.ts does.
-import type { MessageView, SubagentView } from './protocol'
+import type { MailSide, MailView, MessageView, SubagentView } from './protocol'
 
 /** Texts from the CLI are shown on one line: cap them. */
 const MAX_TEXT_CHARS = 200
@@ -111,7 +111,15 @@ export class EndpointResolver {
   /** Run id → the session that coordinates it (inferred, see `inferCoordinators`). */
   readonly coordinators = new Map<string, string>()
 
-  constructor(workers: readonly WorkerRecord[], messages: readonly MessageRecord[]) {
+  /**
+   * @param toProvider turns an Orca session id (what the mailbox and workers name) into the agent
+   *   provider's session id (what agents are listed by); identity when it cannot.
+   */
+  constructor(
+    workers: readonly WorkerRecord[],
+    messages: readonly MessageRecord[],
+    private readonly toProvider: (orcaSessionId: string) => string = (id) => id
+  ) {
     for (const w of workers) {
       this.byDispatch.set(w.dispatchId, w)
       if (w.terminalHandle) this.byTerminal.set(w.terminalHandle, w)
@@ -126,7 +134,14 @@ export class EndpointResolver {
     return this.byTerminal.get(handle) ?? null
   }
 
+  /** The session a handle names, as agents are listed (provider session id when known). */
   session(handle: string): string | null {
+    const raw = this.rawSession(handle)
+    return raw ? this.toProvider(raw) : null
+  }
+
+  /** The session a handle names, as Orca names it (Orca session id). */
+  rawSession(handle: string): string | null {
     if (handle.startsWith('orca_session_id:')) return handle.slice('orca_session_id:'.length)
     if (handle.startsWith('run:')) return this.coordinators.get(handle.slice('run:'.length)) ?? null
     return this.worker(handle)?.sessionId ?? null
@@ -171,6 +186,10 @@ export interface OrchestrationOptions {
   perSession: number
   /** sessionId → title and agent kind, from `agent.listSessions`. */
   sessions: ReadonlyMap<string, { title: string; agent: string | null }>
+  /** Orca session id → provider session id, when known (from status events' pane keys). */
+  toProvider?: (orcaSessionId: string) => string | null
+  /** Orca session id → title, from `orca agent list`: the fallback title of unlisted sessions. */
+  orcaTitles?: ReadonlyMap<string, string>
 }
 
 export function buildOrchestration(
@@ -178,7 +197,8 @@ export function buildOrchestration(
   messages: readonly MessageRecord[],
   options: OrchestrationOptions
 ): OrchestrationView {
-  const resolver = new EndpointResolver(workers, messages)
+  const norm = (id: string) => options.toProvider?.(id) ?? id
+  const resolver = new EndpointResolver(workers, messages, norm)
   const recent = messages
     .filter((m) => options.now - m.at <= options.windowMs)
     .sort((a, b) => b.at - a.at)
@@ -191,7 +211,9 @@ export function buildOrchestration(
     links.set(pair.join('|'), pair)
   }
   const label = (sessionId: string | null, handle: string): string => {
-    if (sessionId) return options.sessions.get(sessionId)?.title ?? `Session ${sessionId.slice(0, 8)}`
+    const raw = resolver.rawSession(handle)
+    const orcaTitle = raw ? options.orcaTitles?.get(raw) : undefined
+    if (sessionId) return options.sessions.get(sessionId)?.title ?? orcaTitle ?? `Session ${sessionId.slice(0, 8)}`
     if (handle.startsWith('run:')) return 'Run coordinator'
     if (resolver.worker(handle)) return 'Worker'
     return handle.length > 24 ? `${handle.slice(0, 24)}…` : handle
@@ -215,26 +237,80 @@ export function buildOrchestration(
   const workersBySession = new Map<string, SubagentView[]>()
   const ordered = [...workers].sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running'))
   for (const w of ordered) {
-    const coordinator = w.runId ? resolver.coordinators.get(w.runId) : undefined
-    if (!coordinator || coordinator === w.sessionId) continue
-    link(coordinator, w.sessionId)
+    const rawCoordinator = w.runId ? resolver.coordinators.get(w.runId) : undefined
+    const coordinator = rawCoordinator ? norm(rawCoordinator) : undefined
+    const workerSession = w.sessionId ? norm(w.sessionId) : null
+    if (!coordinator || coordinator === workerSession) continue
+    link(coordinator, workerSession)
     const list = workersBySession.get(coordinator) ?? []
     if (list.length >= options.perSession) continue
-    const info = w.sessionId ? options.sessions.get(w.sessionId) : undefined
+    const info = workerSession ? options.sessions.get(workerSession) : undefined
+    const orcaTitle = w.sessionId ? options.orcaTitles?.get(w.sessionId) : undefined
     const lastMessage = recent.find((m) => m.dispatchId === w.dispatchId || resolver.worker(m.from) === w)
     list.push({
       id: `w:${w.dispatchId}`,
       kind: 'worker',
-      label: clip(info?.title ?? `Worker ${w.taskId ?? w.dispatchId}`),
+      label: clip(info?.title ?? orcaTitle ?? `Worker ${w.taskId ?? w.dispatchId}`),
       agent: info?.agent ?? null,
       status: w.status,
       since: lastMessage?.at ?? null,
-      sessionId: w.sessionId
+      sessionId: workerSession
     })
     workersBySession.set(coordinator, list)
   }
 
   return { workersBySession, messagesBySession, links: [...links.values()] }
+}
+
+export interface MailOptions {
+  now: number
+  /** Messages older than this are ignored (ms). */
+  windowMs: number
+  /** Most messages kept. */
+  max: number
+  /** sessionId → title, from `agent.listSessions`. */
+  sessions: ReadonlyMap<string, { title: string; agent: string | null }>
+  /** Orca session id → provider session id, when known. */
+  toProvider?: (orcaSessionId: string) => string | null
+  /** Orca session id → title, from `orca agent list`. */
+  orcaTitles?: ReadonlyMap<string, string>
+}
+
+/**
+ * The whole mailbox of the window, newest first, whoever the sides are (listed sessions or not).
+ * A side names its session when the data resolves one; its label is the session title when
+ * known, else a short label for the handle.
+ */
+export function buildMail(
+  workers: readonly WorkerRecord[],
+  messages: readonly MessageRecord[],
+  options: MailOptions
+): MailView[] {
+  const resolver = new EndpointResolver(workers, messages, (id) => options.toProvider?.(id) ?? id)
+  const side = (handle: string): MailSide => {
+    const sessionId = resolver.session(handle)
+    const raw = resolver.rawSession(handle)
+    const title =
+      (sessionId ? options.sessions.get(sessionId)?.title : undefined) ?? (raw ? options.orcaTitles?.get(raw) : undefined)
+    if (title) return { sessionId, label: clip(title) }
+    if (handle.startsWith('run:')) return { sessionId, label: 'Run coordinator' }
+    if (handle.startsWith('orca_session_id:')) return { sessionId, label: `Session ${handle.slice('orca_session_id:'.length, 'orca_session_id:'.length + 8)}` }
+    if (resolver.worker(handle)) return { sessionId, label: 'Worker' }
+    return { sessionId, label: handle.length > 24 ? `${handle.slice(0, 24)}…` : handle }
+  }
+  return messages
+    .filter((m) => options.now - m.at <= options.windowMs)
+    .sort((a, b) => b.at - a.at || a.id.localeCompare(b.id))
+    .slice(0, options.max)
+    .map((m) => ({
+      id: m.id,
+      type: m.type,
+      subject: clip(m.subject),
+      at: m.at,
+      needsReply: m.type === 'question' && !m.read,
+      from: side(m.from),
+      to: side(m.to)
+    }))
 }
 
 /** True when `json` has the shape `parseWorkers` reads (`result.workers` is an array, maybe empty). */

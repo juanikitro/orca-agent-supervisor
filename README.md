@@ -14,7 +14,7 @@ Each project gets its own table with three columns:
 
 Agents are grouped by project, whichever workspace or worktree they run in.
 
-> Status: 0.1.1, early but used daily. Feedback and issues are welcome.
+> Status: 0.1.2, early but used daily. Feedback and issues are welcome.
 
 | Board | Queue |
 | --- | --- |
@@ -55,12 +55,12 @@ Screenshots use sample data.
   waiting it says so and shows the working/completed counts.
 - **Feed**: orchestration messages across sessions, newest first, deduplicated, grouped by day, with
   from → to, type and subject; unanswered questions stand out. Filter by project, by type, or
-  questions only; press a side to open that session. It shows the mail the panel already has: the
-  last 48 hours, newest 8 per session, and only messages where at least one side is a listed agent.
+  questions only; press a side to open that session. It shows the whole orchestration mailbox of the last 48 hours
+  (at most 200 messages), including sessions that are no longer listed; only listed sides can be opened.
 - **Graph view** (Graph): an Obsidian-like force-directed graph of
   projects, worktrees, agents and linked PRs/issues. A worktree with a single agent has no node of
-  its own (the agent hangs from the project); worktrees with several agents group them. Dashed edges
-  link a coordinator to its orchestration workers and sessions that message each other. Agents are
+  its own (the agent hangs from the project); worktrees with several agents group them. Workers hang from their
+  coordinator. Dashed edges link sessions that message each other. Agents are
   colored by state with their icon. Hover a node to highlight its neighbours and dim the rest; drag
   nodes, zoom with the wheel, drag the background to pan, and Fit to see everything. Click an agent
   to open it (right-click for its menu), click a PR/issue to open it in the browser. The layout is

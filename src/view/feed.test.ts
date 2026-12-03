@@ -130,3 +130,22 @@ test('days: Today and Yesterday labels, midnight boundaries, then the date', () 
   assert.deepEqual(days.map((d) => d.entries.map((e) => e.id)), [['t1', 't2'], ['y1', 'y2'], ['d1']])
   assert.deepEqual(groupByDay([], NOW), [])
 })
+
+test('snapshot.mail feeds the whole mailbox: unlisted sides are plain labels, listed sides open', () => {
+  const s = snap(project('p1', 'Alpha', [agent('A', 'Lead', [])]))
+  s.mail = [
+    { id: 'n2', type: 'question', subject: 'q', at: at(0, 11), needsReply: true, from: { sessionId: 'GONE', label: 'Old chat' }, to: { sessionId: 'A', label: 'Lead' } },
+    { id: 'n1', type: 'status', subject: 'x', at: at(0, 9), needsReply: false, from: { sessionId: null, label: 'Worker' }, to: { sessionId: 'GONE2', label: 'Other' } }
+  ]
+  const list = feedEntries(s)
+  assert.deepEqual(list.map((e) => e.id), ['n2', 'n1'])
+  assert.equal(list[0].from.listed, false)
+  assert.equal(list[0].from.label, 'Old chat')
+  assert.equal(list[0].from.projectId, null)
+  assert.equal(list[0].to.listed, true)
+  assert.equal(list[0].to.projectId, 'p1')
+  assert.equal(list[0].needsReply, true)
+  assert.equal(list[1].from.listed && list[1].to.listed, false)
+  assert.equal(filterFeed(list, { projectId: 'p1', type: null, questionsOnly: false }).length, 1)
+  assert.deepEqual(feedFacets(list).projects, [{ id: 'p1', name: 'Alpha' }])
+})

@@ -7,6 +7,7 @@ import {
   type Counts,
   type LaunchableAgent,
   type LaunchTarget,
+  type MailView,
   type NativeState,
   type Outcome,
   type ProjectView,
@@ -175,6 +176,8 @@ export interface SnapshotInput {
   warnings: readonly string[]
   syncedAt: number | null
   extras?: SnapshotExtras
+  /** The whole 48 h mailbox once the CLI was read; omitted before. */
+  mail?: readonly MailView[] | null
   /** What the create-worktree form offers; Claude and Codex when omitted or empty. */
   launchableAgents?: readonly LaunchableAgent[]
 }
@@ -384,6 +387,7 @@ export function buildSnapshot(input: SnapshotInput): Snapshot {
     warnings: [...input.warnings],
     error: null,
     syncedAt: input.syncedAt,
+    ...(input.mail ? { mail: [...input.mail] } : {}),
     launchableAgents: [...(input.launchableAgents?.length ? input.launchableAgents : FALLBACK_LAUNCHABLE)]
   }
 }

@@ -124,6 +124,7 @@ test('orchestration, last replies and linked refs reach the snapshot through the
     assert.deepEqual(row.subagents.map((s) => [s.kind, s.status]), [['worker', 'running']])
     assert.equal(row.messages.length, 1)
     assert.equal(row.messages[0].subject, 'Do the thing')
+    assert.deepEqual(snap.mail?.map((m) => [m.id, m.subject]), [['m1', 'Do the thing']])
     assert.deepEqual(snap.warnings, [])
     await worker.deactivate()
   })
