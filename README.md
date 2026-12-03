@@ -14,7 +14,7 @@ Each project gets its own table with three columns:
 
 Agents are grouped by project, whichever workspace or worktree they run in.
 
-> Status: 0.1.0, early but used daily. Feedback and issues are welcome.
+> Status: 0.1.1, early but used daily. Feedback and issues are welcome.
 
 | Board | Queue |
 | --- | --- |

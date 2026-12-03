@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "agent-supervisor",
   "name": "Agent Supervisor",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "One panel that shows every agent in every Orca project, grouped by project into Needs attention, Working and Completed.",
   "license": "MIT",
   "author": {
