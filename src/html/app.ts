@@ -3,7 +3,7 @@ import type { Snapshot } from '../protocol'
 import type { AgentView } from '../protocol'
 import { highlightMark, relatedKeys, type MenuItem } from '../view/extras'
 import { cardsOf, elsewhereCount, listedKeys, visibleProjects } from '../view/layout'
-import { isNarrowBoardWidth } from '../view/board'
+import { isNarrowBoardWidth, observeBoardWidth } from '../view/board'
 import { pruneCollapsed, shouldKeepModal, validAnchor } from '../view/guards'
 import { DEFAULT_PREFS, type Prefs } from '../view/prefs'
 import type { CardContext } from './card'
@@ -180,10 +180,7 @@ export function App(): Out {
   useLayoutEffect(() => {
     if (prefs?.view !== 'board' || !boardElement) return
     const updateWidth = (width: number) => setBoardNarrow(isNarrowBoardWidth(width))
-    updateWidth(boardElement.getBoundingClientRect().width)
-    const observer = new ResizeObserver(([entry]) => updateWidth(entry.contentRect.width))
-    observer.observe(boardElement)
-    return () => observer.disconnect()
+    return observeBoardWidth(boardElement, updateWidth)
   }, [boardElement, prefs?.view])
 
   // Per-snapshot derivations: the 30 s tick and hover state must not recompute them.
