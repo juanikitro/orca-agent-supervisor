@@ -1,0 +1,23 @@
+name: typecheck
+
+# `orca plugin test` needs an Orca install, which CI does not have, so CI checks types only,
+# against the committed copy of Orca's typings (typings/orca, refreshed by `npm run typings:sync`).
+# Run `orca plugin test . --json` and `orca plugin check . --json` locally before pushing.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tsc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc -p tsconfig.ci.json

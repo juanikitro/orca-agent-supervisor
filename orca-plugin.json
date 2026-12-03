@@ -1,0 +1,105 @@
+{
+  "manifestVersion": 2,
+  "id": "agent-supervisor",
+  "name": "Agent Supervisor",
+  "version": "0.1.0",
+  "description": "One panel that shows every agent in every Orca project, grouped by project into Needs attention, Working and Completed.",
+  "license": "MIT",
+  "author": {
+    "name": "juanikitro",
+    "url": "https://github.com/juanikitro"
+  },
+  "repository": "https://github.com/juanikitro/orca-agent-supervisor",
+  "homepage": "https://github.com/juanikitro/orca-agent-supervisor",
+  "icon": "assets/store/icon.png",
+  "engines": {
+    "orca": ">=1.4.259"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "agent-supervisor",
+        "title": "Agent Supervisor",
+        "icon": "agent",
+        "entry": "src/html/panel.ts",
+        "ui": "html"
+      }
+    ],
+    "commands": [
+      {
+        "id": "toggle-sidebar",
+        "title": "Agent Supervisor: Toggle right sidebar",
+        "action": "sidebar.right.toggle"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "summary",
+        "text": "Agents",
+        "icon": "agent",
+        "tooltip": "Agent Supervisor",
+        "command": "toggle-sidebar"
+      }
+    ],
+    "events": [
+      {
+        "on": "agent.status.changed"
+      },
+      {
+        "on": "workspace.created"
+      },
+      {
+        "on": "workspace.removed"
+      },
+      {
+        "on": "workspace.changed"
+      }
+    ],
+    "hooks": [
+      {
+        "event": "agent.tool.before"
+      },
+      {
+        "event": "agent.tool.after"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "toggle-sidebar",
+        "key": "Mod+Alt+A"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "terminal:send"
+    },
+    {
+      "kind": "history:read"
+    },
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "notifications:show"
+    },
+    {
+      "kind": "workspace:create"
+    },
+    {
+      "kind": "agent:launch"
+    }
+  ]
+}

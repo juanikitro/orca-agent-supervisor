@@ -1,0 +1,5 @@
+node_modules/
+.orca/
+.atl/
+# Internal development notes stay local.
+odd/
